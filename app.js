@@ -8792,6 +8792,7 @@ async function handleTransitFiles(files) {
     if (!picked || !picked.length) return;
 
     const sheet = picked[0];
+   STATE.productionControl.transit.lastSheetName = sheet.name;
     const records = parseTransitSheet(sheet.rows);
     if (!records.length) {
       alert('No valid transit rows found in the selected sheet.');
@@ -8869,21 +8870,40 @@ async function reloadTransitFromHandle(handle) {
   let perm = await handle.queryPermission({ mode: 'read' });
   if (perm !== 'granted') perm = await handle.requestPermission({ mode: 'read' });
   if (perm !== 'granted') return;
+  
   const f = await handle.getFile();
+  
+  // If we have a memorized sheet, read it directly without prompting
+  const lastSheet = STATE.productionControl.transit.lastSheetName;
+  if (lastSheet) {
+    try {
+      const sheets = await fileToSheetRows(f);
+      const targetSheet = sheets.find(s => s.name === lastSheet);
+      
+      if (targetSheet) {
+        const records = parseTransitSheet(targetSheet.rows);
+        STATE.productionControl.transit.records  = records;
+        STATE.productionControl.transit.sheets   = sheets;
+        STATE.productionControl.transit.lastFile = f;
+        STATE.productionControl.transit.fileName = f.name + ' :: ' + targetSheet.name;
+        STATE.productionControl.transit.loaded   = true;
+        
+        const p = $('#pcTransitPath'); if (p) p.value = STATE.productionControl.transit.fileName;
+        const btn = $('#pcTransitRepickSheet'); if (btn) btn.disabled = false;
+        
+        renderPcTransitPreview();
+        renderAllFileChips();
+        renderStoredFilesTab();
+        return;
+      }
+    } catch (e) {
+      console.warn('Failed to auto-load memorized sheet, falling back to prompt', e);
+    }
+  }
+  
+  // Fallback: If no memorized sheet or it failed, do the normal prompt
   await handleTransitFiles([f]);
 }
-
-/* Register transit slot in Stored Files */
-STORED_SLOTS.transitFile = {
-  label:    'In-transit batch file',
-  kind:     'file',
-  mode:     'read',
-  tab:      'productionControl',
-  chipEl:   '#fileChip-transitFile',
-  pickFn:   'pickTransitFile',
-  reloadFn: 'reloadTransitFromHandle'
-};
-
 /* ---------- Raw preview (visible confirmation the parser works) ---------- */
 function renderPcTransitPreview() {
   const wrap = $('#pcOtherBatchesWrap');
