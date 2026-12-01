@@ -2164,3 +2164,6 @@ details.prod-line-group:not([open]) > .prod-line-header::before {
   transform: translateY(-2px);
   box-shadow: var(--shadow);
 }
+/* New Production Control States */
+.pc-state.produced  { background: #ccfbf1; color: #115e59; } /* Teal */
+.pc-state.delivered { background: #e0e7ff; color: #3730a3; } /* Indigo */
