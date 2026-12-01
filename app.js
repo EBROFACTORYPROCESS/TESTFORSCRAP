@@ -9014,13 +9014,20 @@ function buildMergedBatches() {
     let colorCode = p?.colorCode || m?.colorCode || dominantField(e?.vins, 'colorCode') || '';
     
     // If colorCode is missing, try to find a match from another batch with the same Model, Color, and Variance
+    // If colorCode is missing, find ANY existing batch with the exact same Colour Name
+    // that already has a colorCode assigned.
     if (!colorCode) {
       const matchingBatch = STATE.batches.find(b => 
-        (b.model || '').trim().toLowerCase() === model.trim().toLowerCase() &&
         (b.color || '').trim().toLowerCase() === color.trim().toLowerCase() &&
-        b.colorCode // Must have a valid code
+        b.colorCode && b.colorCode.trim() !== ''
       );
-      if (matchingBatch) colorCode = matchingBatch.colorCode;
+      if (matchingBatch) {
+        colorCode = matchingBatch.colorCode;
+      } else {
+        // Fallback: Check execution VINs in case the plan file is missing it
+        const execColorCode = dominantField(e?.vins, 'colorCode');
+        if (execColorCode) colorCode = execColorCode;
+      }
     }
 
     /* Plan fields, with manual / edited overlay */
@@ -9121,60 +9128,47 @@ function renderPcKpi(rows) {
   const plannedQty  = rows.reduce((s, r) => s + (Number(r.planQty) || 0), 0);
   const actualVins  = rows.reduce((s, r) => s + r.actualVins, 0);
   const actualOff   = rows.reduce((s, r) => s + r.actualOffline, 0);
+  
+  const currentFilter = $('#pcFilter')?.value || 'all';
 
-  el.innerHTML = `
-    <div class="kpi-compact">
-      <div class="kpi-bar" style="background:#f59e0b"></div>
-      <div class="kpi-body">
-        <div class="kpi-label">In Transit</div>
-        <div class="kpi-value">${fmt(transit)}<span class="kpi-sub">batches</span></div>
-      </div>
-    </div>
-    <div class="kpi-compact">
-      <div class="kpi-bar" style="background:#8b5cf6"></div>
-      <div class="kpi-body">
-        <div class="kpi-label">Planned</div>
-        <div class="kpi-value">${fmt(planned)}<span class="kpi-sub">batches</span></div>
-      </div>
-    </div>
-    <div class="kpi-compact">
-      <div class="kpi-bar" style="background:#2563eb"></div>
-      <div class="kpi-body">
-        <div class="kpi-label">In Production</div>
-        <div class="kpi-value">${fmt(prod)}<span class="kpi-sub">batches</span></div>
-      </div>
-    </div>
-    <div class="kpi-compact">
-      <div class="kpi-bar" style="background:#10b981"></div>
-      <div class="kpi-body">
-        <div class="kpi-label">Complete</div>
-        <div class="kpi-value">${fmt(complete)}<span class="kpi-sub">batches</span></div>
-      </div>
-    </div>
-    <div class="kpi-compact">
-      <div class="kpi-bar" style="background:#64748b"></div>
-      <div class="kpi-body">
-        <div class="kpi-label">Planned Qty</div>
-        <div class="kpi-value">${fmt(plannedQty)}<span class="kpi-sub">vehicles</span></div>
-      </div>
-    </div>
-    <div class="kpi-compact">
-      <div class="kpi-bar" style="background:#2563eb"></div>
-      <div class="kpi-body">
-        <div class="kpi-label">Actual VINs</div>
-        <div class="kpi-value">${fmt(actualVins)}<span class="kpi-sub">vehicles</span></div>
-      </div>
-    </div>
-    <div class="kpi-compact">
-      <div class="kpi-bar" style="background:#10b981"></div>
-      <div class="kpi-body">
-        <div class="kpi-label">Offline</div>
-        <div class="kpi-value">${fmt(actualOff)}<span class="kpi-sub">vehicles</span></div>
-      </div>
-    </div>
-  `;
+  function kpiCard(label, value, sub, color, filterKey) {
+    const isActive = currentFilter === filterKey;
+    const style = isActive ? `border: 2px solid ${color}; box-shadow: 0 0 0 2px ${color}33;` : 'border: 1px solid var(--border);';
+    const cursor = filterKey ? 'cursor: pointer;' : '';
+    return `
+      <div class="kpi-compact" style="${style} ${cursor}" data-filter="${filterKey || ''}" title="Click to filter">
+        <div class="kpi-bar" style="background:${color}"></div>
+        <div class="kpi-body">
+          <div class="kpi-label">${escapeHtml(label)}</div>
+          <div class="kpi-value">${fmt(value)}<span class="kpi-sub">${sub}</span></div>
+        </div>
+      </div>`;
+  }
+
+  el.innerHTML = 
+    kpiCard('In Transit', transit, 'batches', '#f59e0b', 'transit') +
+    kpiCard('Planned', planned, 'batches', '#8b5cf6', 'planned') +
+    kpiCard('In Production', prod, 'batches', '#2563eb', 'inProduction') +
+    kpiCard('Complete', complete, 'batches', '#10b981', 'complete') +
+    kpiCard('Planned Qty', plannedQty, 'vehicles', '#64748b', null) +
+    kpiCard('Actual VINs', actualVins, 'vehicles', '#2563eb', null) +
+    kpiCard('Offline', actualOff, 'vehicles', '#10b981', null);
+
+  // Wire up the click events
+  el.querySelectorAll('.kpi-compact').forEach(card => {
+    card.addEventListener('click', () => {
+      const filterKey = card.dataset.filter;
+      if (!filterKey) return; // Ignore clicks on Qty/VINs cards
+      
+      const sel = $('#pcFilter');
+      // If clicking the same filter that is active, reset to 'all'. Otherwise, apply the filter.
+      if (sel.value === filterKey) sel.value = 'all';
+      else sel.value = filterKey;
+      
+      renderProductionControl();
+    });
+  });
 }
-
 /* ---------- Filters ---------- */
 function applyPcFilter(rows, filter, search) {
   let out = rows;
