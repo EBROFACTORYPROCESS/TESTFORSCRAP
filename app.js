@@ -9411,6 +9411,8 @@ function bindPcFilters() {
     STATE.productionControl.daily.line = e.target.value;
     renderPcLineDaily();
   });
+  $('#pcChartGranularity')?.addEventListener('change', renderProductionChart);
+  $('#pcChartStage')?.addEventListener('change', renderProductionChart);
 }
 
 /* ---------- Hook into existing bindProductionControl ---------- */
