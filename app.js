@@ -9184,8 +9184,9 @@ function renderPcKpi(rows) {
   const transit  = rows.filter(r => r.state === 'transit').length;
   const planned  = rows.filter(r => r.state === 'planned').length;
   const prod     = rows.filter(r => r.state === 'production').length;
+  const produced = rows.filter(r => r.state === 'produced').length;
+  const delivered = rows.filter(r => r.state === 'delivered').length;
   const complete = rows.filter(r => r.state === 'complete').length;
-
   const plannedQty  = rows.reduce((s, r) => s + (Number(r.planQty) || 0), 0);
   const actualVins  = rows.reduce((s, r) => s + r.actualVins, 0);
   const actualOff   = rows.reduce((s, r) => s + r.actualOffline, 0);
@@ -9210,6 +9211,8 @@ function renderPcKpi(rows) {
     kpiCard('In Transit', transit, 'batches', '#f59e0b', 'transit') +
     kpiCard('Planned', planned, 'batches', '#8b5cf6', 'planned') +
     kpiCard('In Production', prod, 'batches', '#2563eb', 'inProduction') +
+    kpiCard('Produced', produced, 'batches', '#14b8a6', 'produced') +       // NEW
+    kpiCard('Delivered', delivered, 'batches', '#6366f1', 'delivered') +   // NEW
     kpiCard('Complete', complete, 'batches', '#10b981', 'complete');
 
   // Wire up the click events
