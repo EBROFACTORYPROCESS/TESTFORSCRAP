@@ -9234,6 +9234,8 @@ function applyPcFilter(rows, filter, search, dateFrom, dateTo, timeField) {
   if (filter === 'transit')       out = out.filter(r => r.state === 'transit');
   else if (filter === 'planned')  out = out.filter(r => r.state === 'planned');
   else if (filter === 'inProduction') out = out.filter(r => r.state === 'production');
+  else if (filter === 'produced') out = out.filter(r => r.state === 'produced');   // NEW
+  else if (filter === 'delivered') out = out.filter(r => r.state === 'delivered'); // NEW
   else if (filter === 'complete') out = out.filter(r => r.state === 'complete');
   else if (filter === 'execOnly') out = out.filter(r => r.state === 'execOnly');
   else if (filter === 'manual')   out = out.filter(r => r.isManual);
