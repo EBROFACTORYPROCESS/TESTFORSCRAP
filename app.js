@@ -9079,9 +9079,10 @@ function buildMergedBatches() {
     const planQty       = pe.qty       ?? basePlanQty;
 
     /* Execution metrics */
-    /* Execution metrics */
     const actualVins = e ? e.vins.length : 0;
-    let actualOffline = 0;
+    let countOffline = 0;
+    let countBuyOff = 0;
+    let countCompoundOut = 0;
     
     // Track the earliest actual date for every milestone
     const milestones = {
@@ -9095,7 +9096,9 @@ function buildMergedBatches() {
 
     if (e) {
       for (const v of e.vins) {
-        if (v.offLine) actualOffline++;
+        if (v.offLine) countOffline++;
+        if (v.buyOff) countBuyOff++;
+        if (v.compoundOut) countCompoundOut++;
         
         const checkDate = (key, val) => {
           if (val && (!milestones[key] || val < milestones[key])) milestones[key] = val;
@@ -9112,17 +9115,24 @@ function buildMergedBatches() {
        /* State */
     let state, stateLabel, stateClass;
     
-    // If we have actual offline cars, we check if we are done.
-    if (actualOffline > 0) {
-      // If planQty is 0, any offline means complete. 
-      // If planQty > 0, we must have produced at least the plan.
-      if (planQty === 0 || actualOffline >= planQty) {
+    // Helper function to check if a milestone is fully reached
+    const isFullyReached = (count) => {
+      if (actualVins === 0) return false;
+      if (planQty === 0) return count > 0; // If no plan, any progress counts
+      return count >= planQty;
+    };
+
+    if (actualVins > 0) {
+      // Execution has started. Check progress from latest to earliest.
+      if (isFullyReached(countCompoundOut)) {
         state = 'complete'; stateLabel = 'COMPLETE'; stateClass = 'complete';
+      } else if (isFullyReached(countBuyOff)) {
+        state = 'delivered'; stateLabel = 'DELIVERED'; stateClass = 'delivered';
+      } else if (isFullyReached(countOffline)) {
+        state = 'produced'; stateLabel = 'PRODUCED'; stateClass = 'produced';
       } else {
         state = 'production'; stateLabel = 'IN PRODUCTION'; stateClass = 'production';
       }
-    } else if (actualVins > 0) {
-      state = 'production'; stateLabel = 'IN PRODUCTION'; stateClass = 'production';
     } else if (p || m) {
       state = 'planned'; stateLabel = 'PLANNED'; stateClass = 'planned';
     } else if (t) {
@@ -9146,7 +9156,8 @@ function buildMergedBatches() {
       basePlanDevanning: basePlanDevanning ? isoDate(new Date(basePlanDevanning)) : '',
       basePlanTrimIn:    basePlanTrimIn    ? isoDate(new Date(basePlanTrimIn))    : '',
       basePlanQty,
-      actualVins, actualOffline, 
+      actualVins, 
+      actualOffline: countOffline, // Map the new variable name back
       actualTrimEarliest: milestones.actualTrimIn,
       milestones,
       isManual: !!m,
