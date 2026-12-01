@@ -9079,15 +9079,34 @@ function buildMergedBatches() {
     const planQty       = pe.qty       ?? basePlanQty;
 
     /* Execution metrics */
+    /* Execution metrics */
     const actualVins = e ? e.vins.length : 0;
     let actualOffline = 0;
-    let actualTrimEarliest = null;
+    
+    // Track the earliest actual date for every milestone
+    const milestones = {
+      actualDevanning: null,
+      actualTrimIn: null,
+      actualOffline: null,
+      actualBuyOff: null,
+      actualCompoundIn: null,
+      actualCompoundOut: null
+    };
+
     if (e) {
       for (const v of e.vins) {
         if (v.offLine) actualOffline++;
-        if (v.trimIn && (!actualTrimEarliest || v.trimIn < actualTrimEarliest)) {
-          actualTrimEarliest = v.trimIn;
-        }
+        
+        const checkDate = (key, val) => {
+          if (val && (!milestones[key] || val < milestones[key])) milestones[key] = val;
+        };
+        
+        checkDate('actualDevanning', v.devanning);
+        checkDate('actualTrimIn', v.trimIn);
+        checkDate('actualOffline', v.offLine);
+        checkDate('actualBuyOff', v.buyOff);
+        checkDate('actualCompoundIn', v.compoundIn);
+        checkDate('actualCompoundOut', v.compoundOut);
       }
     }
        /* State */
@@ -9127,7 +9146,9 @@ function buildMergedBatches() {
       basePlanDevanning: basePlanDevanning ? isoDate(new Date(basePlanDevanning)) : '',
       basePlanTrimIn:    basePlanTrimIn    ? isoDate(new Date(basePlanTrimIn))    : '',
       basePlanQty,
-      actualVins, actualOffline, actualTrimEarliest,
+      actualVins, actualOffline, 
+      actualTrimEarliest: milestones.actualTrimIn,
+      milestones,
       isManual: !!m,
       editedDevanning: pe.devanning != null,
       editedTrimIn:    pe.trimIn    != null,
@@ -9196,7 +9217,7 @@ function renderPcKpi(rows) {
   });
 }
 /* ---------- Filters ---------- */
-function applyPcFilter(rows, filter, search, dateFrom, dateTo) {
+function applyPcFilter(rows, filter, search, dateFrom, dateTo, timeField) {
   let out = rows;
 
   if (filter === 'transit')       out = out.filter(r => r.state === 'transit');
@@ -9206,11 +9227,17 @@ function applyPcFilter(rows, filter, search, dateFrom, dateTo) {
   else if (filter === 'execOnly') out = out.filter(r => r.state === 'execOnly');
   else if (filter === 'manual')   out = out.filter(r => r.isManual);
 
-  // Apply Date Filtering based on Plan Trim-in (or ETA if no plan yet)
   if (dateFrom || dateTo) {
     out = out.filter(r => {
-      const d = r.planTrimIn || r.planDevanning || r.eta;
-      if (!d) return false; // If no date at all, hide it when filtering by time
+      let d = '';
+      // Handle plan/eta fields (YYYY-MM-DD)
+      if (timeField === 'eta') d = r.eta;
+      else if (timeField === 'planDevanning') d = r.planDevanning;
+      else if (timeField === 'planTrimIn') d = r.planTrimIn;
+      // Handle actual fields (ISO Timestamps, so we slice to YYYY-MM-DD)
+      else d = r.milestones?.[timeField] ? String(r.milestones[timeField]).slice(0, 10) : '';
+
+      if (!d) return false;
       if (dateFrom && d < dateFrom) return false;
       if (dateTo && d > dateTo) return false;
       return true;
@@ -9224,7 +9251,6 @@ function applyPcFilter(rows, filter, search, dateFrom, dateTo) {
   }
   return out;
 }
-
 /* ---------- Tree renderer ---------- */
 function renderPcTree(rows) {
   const tree = $('#pcTree');
@@ -9446,6 +9472,7 @@ function renderProductionControl() {
 
   const filter = $('#pcFilter')?.value || 'all';
   const search = ($('#pcSearch')?.value || '').trim();
+  const timeField = $('#pcTimeField')?.value || 'planTrimIn'; // Read the new field
   
   let dateFrom = '', dateTo = '';
   const timeFilter = $('#pcTimeFilter')?.value || 'all';
@@ -9464,7 +9491,7 @@ function renderProductionControl() {
     dateTo = $('#pcTimeTo').value;
   }
 
-  const filtered = applyPcFilter(allRows, filter, search, dateFrom, dateTo);
+  const filtered = applyPcFilter(allRows, filter, search, dateFrom, dateTo, timeField);
 
   renderPcKpi(allRows);
   renderPcTree(filtered);
@@ -9542,6 +9569,8 @@ function bindPcFilters() {
 
   $('#pcTimeFrom')?.addEventListener('change', renderProductionControl);
   $('#pcTimeTo')?.addEventListener('change', renderProductionControl);
+  $('#pcTimeField')?.addEventListener('change', renderProductionControl);
+   
 }
 
 /* ---------- Hook into existing bindProductionControl ---------- */
