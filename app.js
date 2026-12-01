@@ -1536,11 +1536,8 @@ async function handleBatchFiles(files) {
     }
 
     /* Deduplicate by batch number (first occurrence wins). */
-    const seen = new Map();
-    for (const b of allBatches) {
-      if (!seen.has(b.batch)) seen.set(b.batch, b);
-    }
-    STATE.batches = Array.from(seen.values());
+    /* Keep ALL rows. Aggregation happens during render. */
+    STATE.batches = allBatches;
     const lineSel = $('#batchLineFilter');
     if (lineSel) lineSel.value = '';
     if (typeof populateBatchLineFilter === 'function') populateBatchLineFilter();
@@ -9073,10 +9070,29 @@ function buildMergedBatches() {
     }
 
     /* State */
+    /* State */
     let state, stateLabel, stateClass;
-    if (actualOffline > 0 && planQty > 0 && actualOffline >= planQty) {
-      state = 'complete'; stateLabel = 'COMPLETE'; stateClass = 'complete';
+    
+    // If we have actual offline cars, we check if we are done.
+    if (actualOffline > 0) {
+      // If planQty is 0, any offline means complete. 
+      // If planQty > 0, we must have produced at least the plan.
+      if (planQty === 0 || actualOffline >= planQty) {
+        state = 'complete'; stateLabel = 'COMPLETE'; stateClass = 'complete';
+      } else {
+        state = 'production'; stateLabel = 'IN PRODUCTION'; stateClass = 'production';
+      }
     } else if (actualVins > 0) {
+      state = 'production'; stateLabel = 'IN PRODUCTION'; stateClass = 'production';
+    } else if (p || m) {
+      state = 'planned'; stateLabel = 'PLANNED'; stateClass = 'planned';
+    } else if (t) {
+      state = 'transit'; stateLabel = 'IN TRANSIT'; stateClass = 'transit';
+    } else {
+      state = 'execOnly'; stateLabel = 'EXEC ONLY'; stateClass = 'execOnly';
+    }
+    if (m) stateClass = 'manual';
+    if (m) stateLabel = 'MANUAL';
       state = 'production'; stateLabel = 'IN PRODUCTION'; stateClass = 'production';
     } else if (p || m) {
       state = 'planned'; stateLabel = 'PLANNED'; stateClass = 'planned';
@@ -9220,6 +9236,7 @@ function renderPcTree(rows) {
 
   /* Column layout — locked in phase 2B, editable in 3 */
   const COLS = [
+    { id: 'toggle',      label: '',              cls: '' }, 
     { id: 'batch',       label: 'Batch',         cls: 'mono' },
     { id: 'state',       label: 'State',         cls: '' },
     { id: 'line',        label: 'Line',          cls: '' },
