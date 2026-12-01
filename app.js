@@ -9068,9 +9068,7 @@ function buildMergedBatches() {
         }
       }
     }
-
-    /* State */
-    /* State */
+       /* State */
     let state, stateLabel, stateClass;
     
     // If we have actual offline cars, we check if we are done.
@@ -9091,19 +9089,12 @@ function buildMergedBatches() {
     } else {
       state = 'execOnly'; stateLabel = 'EXEC ONLY'; stateClass = 'execOnly';
     }
-    if (m) stateClass = 'manual';
-    if (m) stateLabel = 'MANUAL';
-      state = 'production'; stateLabel = 'IN PRODUCTION'; stateClass = 'production';
-    } else if (p || m) {
-      state = 'planned'; stateLabel = 'PLANNED'; stateClass = 'planned';
-    } else if (t) {
-      state = 'transit'; stateLabel = 'IN TRANSIT'; stateClass = 'transit';
-    } else {
-      state = 'execOnly'; stateLabel = 'EXEC ONLY'; stateClass = 'execOnly';
+    
+    if (m) {
+      stateClass = 'manual';
+      stateLabel = 'MANUAL';
     }
-    if (m) stateClass = 'manual';
-    if (m) stateLabel = 'MANUAL';
-
+  
     rows.push({
       id, line, model, color, colorCode,
       variance:   t?.variance || m?.variance || '',
