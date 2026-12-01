@@ -9011,16 +9011,42 @@ function buildMergedBatches() {
     const line  = t?.line  || p?._line  || m?.line  || dominantLine(e) || '';
     const model = t?.model || p?.model  || m?.model || dominantField(e?.vins, 'description') || '';
     const color = t?.color || p?.color  || m?.color || dominantField(e?.vins, 'color') || '';
-    const colorCode =
-      p?.colorCode ||
-      m?.colorCode ||
-      dominantField(e?.vins, 'colorCode') ||
-      '';
+    let colorCode = p?.colorCode || m?.colorCode || dominantField(e?.vins, 'colorCode') || '';
+    
+    // If colorCode is missing, try to find a match from another batch with the same Model, Color, and Variance
+    if (!colorCode) {
+      const matchingBatch = STATE.batches.find(b => 
+        (b.model || '').trim().toLowerCase() === model.trim().toLowerCase() &&
+        (b.color || '').trim().toLowerCase() === color.trim().toLowerCase() &&
+        b.colorCode // Must have a valid code
+      );
+      if (matchingBatch) colorCode = matchingBatch.colorCode;
+    }
 
     /* Plan fields, with manual / edited overlay */
-    const basePlanDevanning = p?.decanting || m?.planDevanning || null;
-    const basePlanTrimIn    = p?.trimIn    || m?.planTrimIn    || null;
-    const basePlanQty       = p?.qty       || m?.planQty       || 0;
+    /* Handle multiple planning rows for the same batch */
+    const planRows = STATE.batches.filter(b => b.batch === id);
+    
+    let basePlanDevanning = null;
+    let basePlanTrimIn    = null;
+    let basePlanQty       = 0;
+
+    if (planRows.length > 0) {
+      // Sum quantities
+      basePlanQty = planRows.reduce((sum, row) => sum + (Number(row.qty) || 0), 0);
+      
+      // Find earliest dates
+      const validDevs = planRows.map(r => r.decanting).filter(Boolean);
+      if (validDevs.length) basePlanDevanning = new Date(Math.min(...validDevs.map(d => d.getTime())));
+      
+      const validTrims = planRows.map(r => r.trimIn).filter(Boolean);
+      if (validTrims.length) basePlanTrimIn = new Date(Math.min(...validTrims.map(d => d.getTime())));
+    } else if (m) {
+      // Fallback to manual row
+      basePlanDevanning = m.planDevanning ? new Date(m.planDevanning) : null;
+      basePlanTrimIn    = m.planTrimIn ? new Date(m.planTrimIn) : null;
+      basePlanQty       = m.planQty || 0;
+    }
 
     const planDevanning = pe.devanning ?? (basePlanDevanning ? isoDate(new Date(basePlanDevanning)) : '');
     const planTrimIn    = pe.trimIn    ?? (basePlanTrimIn    ? isoDate(new Date(basePlanTrimIn))    : '');
@@ -9292,8 +9318,13 @@ function renderPcTree(rows) {
           const actualTrimCell = r.actualTrimEarliest
             ? fmtDate(new Date(r.actualTrimEarliest))
             : '—';
-
+          const isExpanded = PROD_BATCH_EXPANDED.has(r.id);
           html += `<tr class="${rowClass}" data-batch="${escapeHtml(r.id)}">
+            <td>
+              <button class="btn tiny prod-batch-toggle" data-batch="${escapeHtml(r.id)}">
+                ${isExpanded ? '▾' : '▸'}
+              </button>
+            </td>
             <td class="mono">${escapeHtml(r.id)}</td>
             <td><span class="pc-state ${r.stateClass}">${escapeHtml(r.stateLabel)}</span></td>
             <td>${escapeHtml(r.line || '—')}</td>
@@ -9308,6 +9339,35 @@ function renderPcTree(rows) {
             <td class="num">${offlineCell}</td>
             <td>${actualTrimCell}</td>
           </tr>`;
+         if (isExpanded && r.hasExec) {
+            const execBatch = STATE.production.batches.get(r.id);
+            const vins = execBatch ? execBatch.vins : [];
+            html += `<tr class="prod-batch-detail-row">
+              <td colspan="13">
+                <div class="prod-batch-detail">
+                  <div class="prod-batch-detail-title">VINs in <b>${escapeHtml(r.id)}</b> — ${vins.length} vehicles</div>
+                  <div class="table-wrap" style="max-height:300px">
+                    <table class="prod-batch-detail-table">
+                      <thead><tr>
+                        <th>VIN</th><th>Seq</th><th>Colour</th>
+                        ${PROD_STAGES.map(s => `<th>${s.label}</th>`).join('')}
+                      </tr></thead>
+                      <tbody>
+                        ${vins.map(v => `
+                          <tr>
+                            <td class="mono">${escapeHtml(displayVin(v))}</td>
+                            <td class="mono">${escapeHtml(v.sequence || '—')}</td>
+                            <td>${escapeHtml(v.color || '—')}</td>
+                            ${PROD_STAGES.map(s => `<td>${v[s.key] ? formatProdTime(v[s.key]) : '—'}</td>`).join('')}
+                          </tr>
+                        `).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </td>
+            </tr>`;
+          }
         }
 
         html += `</tbody></table></div></details>`;
@@ -9318,7 +9378,15 @@ function renderPcTree(rows) {
   }
 
   tree.innerHTML = html;
-
+  tree.querySelectorAll('.prod-batch-toggle').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const id = btn.dataset.batch;
+      if (PROD_BATCH_EXPANDED.has(id)) PROD_BATCH_EXPANDED.delete(id);
+      else PROD_BATCH_EXPANDED.add(id);
+      renderProductionControl();
+    });
+  });
   /* Persist collapse state */
   tree.querySelectorAll('details.prod-line-group').forEach(d => {
     d.addEventListener('toggle', () => {
