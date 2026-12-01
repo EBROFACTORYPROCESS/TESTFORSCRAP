@@ -178,7 +178,33 @@
       <button class="btn ghost" id="pcExpandAll">▾ Expand all</button>
       <button class="btn ghost" id="pcCollapseAll">▸ Collapse all</button>
     </div>
+        <!-- NEW Time Filter Row -->
+    <div class="toolbar" style="margin-top: -6px; margin-bottom: 12px; background: #f8fafc; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);">
+      <span style="font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-right: 8px;">Time Filter</span>
+      
+      <select id="pcTimeField" class="prod-period-select" style="padding: 5px 10px; font-size: 12px; height: 32px;">
+        <option value="eta">ETA (Barcelona)</option>
+        <option value="planDevanning">Plan Devan.</option>
+        <option value="planTrimIn" selected>Plan Trim-in</option>
+        <option value="actualDevanning">Actual Devan.</option>
+        <option value="actualTrimIn">Actual Trim-in</option>
+        <option value="actualOffline">Actual Off-line</option>
+        <option value="actualBuyOff">Actual Buy-off</option>
+        <option value="actualCompoundIn">Actual Compound Gate-in</option>
+        <option value="actualCompoundOut">Actual Compound Gate-out</option>
+      </select>
 
+      <select id="pcTimeFilter" class="prod-period-select" style="padding: 5px 10px; font-size: 12px; height: 32px;">
+        <option value="all">All Time</option>
+        <option value="thisYear">This Year</option>
+        <option value="thisMonth">This Month</option>
+        <option value="custom">Custom Range…</option>
+      </select>
+      
+      <input type="date" id="pcTimeFrom" class="prod-chart-date hidden" style="height: 32px;" />
+      <span id="pcTimeToSep" class="hidden" style="color:var(--muted)">→</span>
+      <input type="date" id="pcTimeTo" class="prod-chart-date hidden" style="height: 32px;" />
+    </div>
     <div class="row-2" style="margin-bottom:12px">
       <button class="btn primary" id="pcSavePlan" disabled title="No changes to save">✓ Save planning</button>
       <button class="btn" id="pcExportMerged">⤓ Export merged view</button>
