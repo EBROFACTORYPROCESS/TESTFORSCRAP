@@ -9175,7 +9175,7 @@ function renderPcKpi(rows) {
   });
 }
 /* ---------- Filters ---------- */
-function applyPcFilter(rows, filter, search) {
+function applyPcFilter(rows, filter, search, dateFrom, dateTo) {
   let out = rows;
 
   if (filter === 'transit')       out = out.filter(r => r.state === 'transit');
@@ -9184,6 +9184,17 @@ function applyPcFilter(rows, filter, search) {
   else if (filter === 'complete') out = out.filter(r => r.state === 'complete');
   else if (filter === 'execOnly') out = out.filter(r => r.state === 'execOnly');
   else if (filter === 'manual')   out = out.filter(r => r.isManual);
+
+  // Apply Date Filtering based on Plan Trim-in (or ETA if no plan yet)
+  if (dateFrom || dateTo) {
+    out = out.filter(r => {
+      const d = r.planTrimIn || r.planDevanning || r.eta;
+      if (!d) return false; // If no date at all, hide it when filtering by time
+      if (dateFrom && d < dateFrom) return false;
+      if (dateTo && d > dateTo) return false;
+      return true;
+    });
+  }
 
   if (search) {
     const q = search.toLowerCase();
