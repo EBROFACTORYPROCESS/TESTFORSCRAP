@@ -8949,15 +8949,6 @@ function bindProductionControl() {
   });
   $('#pcChartGranularity')?.addEventListener('change', renderProductionChart);
   $('#pcChartStage')?.addEventListener('change', renderProductionChart);
-  /* Try to restore any previously stored handles for the transit slot */
-  (async () => {
-    const { handle, perm } = await getSlotStatus('transitFile');
-    if (handle && perm === 'granted') {
-      try { await reloadTransitFromHandle(handle); } catch (e) { console.error(e); }
-    }
-    /* Also update chip labels on the new ids */
-    renderAllFileChips();
-  })();
 }
 
 /* =========================================================
@@ -9030,20 +9021,30 @@ function buildMergedBatches() {
     /* Plan fields, with manual / edited overlay */
     /* Handle multiple planning rows for the same batch */
     const planRows = STATE.batches.filter(b => b.batch === id);
+    // Deduplicate planRows by a unique signature (batch + dates + qty) just in case
+    const uniquePlanRows = [];
+    const seenPlan = new Set();
+    for (const row of planRows) {
+      const sig = `${row.batch}|${row.trimIn}|${row.decanting}|${row.qty}`;
+      if (!seenPlan.has(sig)) {
+        seenPlan.add(sig);
+        uniquePlanRows.push(row);
+      }
+    }
     
     let basePlanDevanning = null;
     let basePlanTrimIn    = null;
     let basePlanQty       = 0;
 
-    if (planRows.length > 0) {
+  if (uniquePlanRows.length > 0) {
       // Sum quantities
       basePlanQty = planRows.reduce((sum, row) => sum + (Number(row.qty) || 0), 0);
       
       // Find earliest dates
-      const validDevs = planRows.map(r => r.decanting).filter(Boolean);
+      const validDevs = uniquePlanRows.map(r => r.decanting).filter(Boolean);
       if (validDevs.length) basePlanDevanning = new Date(Math.min(...validDevs.map(d => d.getTime())));
       
-      const validTrims = planRows.map(r => r.trimIn).filter(Boolean);
+      const validTrims = uniquePlanRows.map(r => r.trimIn).filter(Boolean);
       if (validTrims.length) basePlanTrimIn = new Date(Math.min(...validTrims.map(d => d.getTime())));
     } else if (m) {
       // Fallback to manual row
@@ -9156,10 +9157,7 @@ function renderPcKpi(rows) {
     kpiCard('In Transit', transit, 'batches', '#f59e0b', 'transit') +
     kpiCard('Planned', planned, 'batches', '#8b5cf6', 'planned') +
     kpiCard('In Production', prod, 'batches', '#2563eb', 'inProduction') +
-    kpiCard('Complete', complete, 'batches', '#10b981', 'complete') +
-    kpiCard('Planned Qty', plannedQty, 'vehicles', '#64748b', null) +
-    kpiCard('Actual VINs', actualVins, 'vehicles', '#2563eb', null) +
-    kpiCard('Offline', actualOff, 'vehicles', '#10b981', null);
+    kpiCard('Complete', complete, 'batches', '#10b981', 'complete');
 
   // Wire up the click events
   el.querySelectorAll('.kpi-compact').forEach(card => {
@@ -9332,7 +9330,7 @@ function renderPcTree(rows) {
             <td>${escapeHtml(r.line || '—')}</td>
             <td>${escapeHtml(r.model || '—')}</td>
             <td>${escapeHtml(r.variance || '—')}</td>
-            <td>${escapeHtml(r.color || '—')}</td>
+            <td><span class="color-code" style="${colorBadgeStyle(r.colorCode)}">${escapeHtml(r.colorCode || '??')}</span></td>
             <td>${r.eta ? fmtDate(new Date(r.eta + 'T00:00:00')) : '—'}</td>
             <td>${r.planDevanning ? fmtDate(new Date(r.planDevanning + 'T00:00:00')) : '—'}</td>
             <td>${r.planTrimIn    ? fmtDate(new Date(r.planTrimIn    + 'T00:00:00')) : '—'}</td>
