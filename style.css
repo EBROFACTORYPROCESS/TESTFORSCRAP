@@ -544,7 +544,7 @@ details.bom-color-group:not([open]) > .bom-color-header::before{
 /* =========================================================
    BOM List — search bar & result card
    ========================================================= */
-.hidden { display: none; }
+.hidden { display: none !important; }
 
 .bom-search-result{
   border:1px solid var(--border);
