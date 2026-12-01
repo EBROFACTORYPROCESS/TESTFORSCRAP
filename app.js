@@ -1495,6 +1495,7 @@ function populatePartDatalist() {
    BATCHES
    ========================================================= */
 async function handleBatchFiles(files) {
+  STATE.batches = []; // Clear previous data
   const f = files[0];
   if (!f) return;
   try {
@@ -9058,7 +9059,7 @@ function buildMergedBatches() {
 
   if (uniquePlanRows.length > 0) {
       // Sum quantities
-      basePlanQty = planRows.reduce((sum, row) => sum + (Number(row.qty) || 0), 0);
+      basePlanQty = uniquePlanRows.reduce((sum, row) => sum + (Number(row.qty) || 0), 0);
       
       // Find earliest dates
       const validDevs = uniquePlanRows.map(r => r.decanting).filter(Boolean);
