@@ -2153,3 +2153,14 @@ details.prod-line-group:not([open]) > .prod-line-header::before {
 
 /* Chart clickable cursor */
 #pcLineChart { cursor: pointer; }
+/* Production Control KPI Clickable Cards */
+.kpi-compact {
+  transition: box-shadow 0.15s, transform 0.15s;
+}
+.kpi-compact[data-filter]:not([data-filter=""]) {
+  cursor: pointer;
+}
+.kpi-compact[data-filter]:not([data-filter=""]):hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow);
+}
