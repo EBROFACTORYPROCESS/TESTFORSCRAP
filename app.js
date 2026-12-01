@@ -9425,12 +9425,31 @@ function renderProductionControl() {
 
   const filter = $('#pcFilter')?.value || 'all';
   const search = ($('#pcSearch')?.value || '').trim();
-  const filtered = applyPcFilter(allRows, filter, search);
+  
+  // Calculate Date Limits based on dropdown
+  let dateFrom = '', dateTo = '';
+  const timeFilter = $('#pcTimeFilter')?.value || 'all';
+  const today = new Date();
 
-  renderPcKpi(allRows);
+  if (timeFilter === 'thisYear') {
+    dateFrom = `${today.getFullYear()}-01-01`;
+    dateTo = `${today.getFullYear()}-12-31`;
+  } else if (timeFilter === 'thisMonth') {
+    const y = today.getFullYear(), m = String(today.getMonth() + 1).padStart(2, '0');
+    dateFrom = `${y}-${m}-01`;
+    const lastDay = new Date(y, today.getMonth() + 1, 0).getDate();
+    dateTo = `${y}-${m}-${lastDay}`;
+  } else if (timeFilter === 'custom') {
+    dateFrom = $('#pcTimeFrom').value;
+    dateTo = $('#pcTimeTo').value;
+  }
+
+  const filtered = applyPcFilter(allRows, filter, search, dateFrom, dateTo);
+
+  renderPcKpi(allRows); // KPI shows totals for everything
   renderPcTree(filtered);
-  renderPcTransitPreview();       // (from Patch 2A)
-  renderPcLineDaily(); 
+  renderPcTransitPreview();
+  renderPcLineDaily();
   pcUpdateEditCount();
 }
 
@@ -9492,6 +9511,17 @@ function bindPcFilters() {
   });
   $('#pcChartGranularity')?.addEventListener('change', renderProductionChart);
   $('#pcChartStage')?.addEventListener('change', renderProductionChart);
+  $('#pcTimeFilter')?.addEventListener('change', e => {
+    const val = e.target.value;
+    const isCustom = val === 'custom';
+    $('#pcTimeFrom').classList.toggle('hidden', !isCustom);
+    $('#pcTimeTo').classList.toggle('hidden', !isCustom);
+    $('#pcTimeToSep').classList.toggle('hidden', !isCustom);
+    renderProductionControl();
+  });
+
+  $('#pcTimeFrom')?.addEventListener('change', renderProductionControl);
+  $('#pcTimeTo')?.addEventListener('change', renderProductionControl);
 }
 
 /* ---------- Hook into existing bindProductionControl ---------- */
