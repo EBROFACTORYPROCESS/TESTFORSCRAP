@@ -9299,20 +9299,22 @@ function renderPcTree(rows) {
 
   /* Column layout — locked in phase 2B, editable in 3 */
   const COLS = [
-    { id: 'toggle',      label: '',              cls: '' }, 
-    { id: 'batch',       label: 'Batch',         cls: 'mono' },
-    { id: 'state',       label: 'State',         cls: '' },
-    { id: 'line',        label: 'Line',          cls: '' },
-    { id: 'model',       label: 'Model',         cls: '' },
-    { id: 'variance',    label: 'Variance',      cls: '' },
-    { id: 'color',       label: 'Colour',        cls: '' },
-    { id: 'eta',         label: 'ETA',           cls: '' },
-    { id: 'planDevan',   label: 'Plan Devan.',   cls: '' },
-    { id: 'planTrim',    label: 'Plan Trim-in',  cls: '' },
-    { id: 'planQty',     label: 'Plan Qty',      cls: 'num' },
-    { id: 'actualVins',  label: 'VINs',          cls: 'num' },
-    { id: 'actualOff',   label: 'Offline',       cls: 'num' },
-    { id: 'actualTrim',  label: 'Actual Trim-in',cls: '' }
+    { id: 'toggle',        label: '',                cls: '' },
+    { id: 'batch',         label: 'Batch',           cls: 'mono' },
+    { id: 'state',         label: 'State',           cls: '' },
+    { id: 'line',          label: 'Line',            cls: '' },
+    { id: 'model',         label: 'Model',           cls: '' },
+    { id: 'variance',      label: 'Variance',        cls: '' },
+    { id: 'color',         label: 'Colour',          cls: '' },
+    { id: 'eta',           label: 'ETA',             cls: '' },
+    { id: 'planDevan',     label: 'Plan Devan.',     cls: '' },
+    { id: 'planTrim',      label: 'Plan Trim-in',    cls: '' },
+    { id: 'planQty',       label: 'Plan Qty',        cls: 'num' },
+    { id: 'actualVins',    label: 'VINs',            cls: 'num' },
+    { id: 'actualTrim',    label: 'Actual Trim-in',  cls: '' },
+    { id: 'actualOff',     label: 'Offline',         cls: 'num' },
+    { id: 'actualBuyOff',  label: 'Buy-off',         cls: 'num' },
+    { id: 'actualCompoundOut', label: 'Compound Out',cls: 'num' }
   ];
 
   let html = '';
@@ -9389,10 +9391,11 @@ function renderPcTree(rows) {
           const offlineCell = r.actualVins > 0
             ? `<span class="pc-offline"><b>${fmt(r.actualOffline)}</b><small>/${fmt(Number(r.planQty) || 0)}</small></span>`
             : `<span class="pc-offline empty">—</span>`;
-          const actualTrimCell = r.actualTrimEarliest
-            ? fmtDate(new Date(r.actualTrimEarliest))
-            : '—';
-          const isExpanded = PROD_BATCH_EXPANDED.has(r.id);
+            
+          const actualTrimCell = r.milestones?.actualTrimIn ? fmtDate(new Date(r.milestones.actualTrimIn)) : '—';
+          const actualBuyOffCell = r.milestones?.actualBuyOff ? fmtDate(new Date(r.milestones.actualBuyOff)) : '—';
+          const actualCompoundOutCell = r.milestones?.actualCompoundOut ? fmtDate(new Date(r.milestones.actualCompoundOut)) : '—';
+
           html += `<tr class="${rowClass}" data-batch="${escapeHtml(r.id)}">
             <td>
               <button class="btn tiny prod-batch-toggle" data-batch="${escapeHtml(r.id)}">
@@ -9404,14 +9407,16 @@ function renderPcTree(rows) {
             <td>${escapeHtml(r.line || '—')}</td>
             <td>${escapeHtml(r.model || '—')}</td>
             <td>${escapeHtml(r.variance || '—')}</td>
-            <td><span class="color-code" style="${colorBadgeStyle(r.colorCode)}">${escapeHtml(r.colorCode || '??')}</span></td>
+            <td>${escapeHtml(r.color || '—')}</td>
             <td>${r.eta ? fmtDate(new Date(r.eta + 'T00:00:00')) : '—'}</td>
             <td>${r.planDevanning ? fmtDate(new Date(r.planDevanning + 'T00:00:00')) : '—'}</td>
             <td>${r.planTrimIn    ? fmtDate(new Date(r.planTrimIn    + 'T00:00:00')) : '—'}</td>
             <td class="num">${fmt(Number(r.planQty) || 0)}</td>
             <td class="num">${fmt(r.actualVins)}</td>
-            <td class="num">${offlineCell}</td>
             <td>${actualTrimCell}</td>
+            <td class="num">${offlineCell}</td>
+            <td>${actualBuyOffCell}</td>
+            <td>${actualCompoundOutCell}</td>
           </tr>`;
          if (isExpanded && r.hasExec) {
             const execBatch = STATE.production.batches.get(r.id);
@@ -9424,7 +9429,12 @@ function renderPcTree(rows) {
                     <table class="prod-batch-detail-table">
                       <thead><tr>
                         <th>VIN</th><th>Seq</th><th>Colour</th>
-                        ${PROD_STAGES.map(s => `<th>${s.label}</th>`).join('')}
+                        <th>Devanning</th>
+                        <th>Trim-in</th>
+                        <th>Off-line</th>
+                        <th>Buy-off</th>
+                        <th>Compound In</th>
+                        <th>Compound Out</th>
                       </tr></thead>
                       <tbody>
                         ${vins.map(v => `
@@ -9432,7 +9442,12 @@ function renderPcTree(rows) {
                             <td class="mono">${escapeHtml(displayVin(v))}</td>
                             <td class="mono">${escapeHtml(v.sequence || '—')}</td>
                             <td>${escapeHtml(v.color || '—')}</td>
-                            ${PROD_STAGES.map(s => `<td>${v[s.key] ? formatProdTime(v[s.key]) : '—'}</td>`).join('')}
+                            <td>${v.devanning ? formatProdTime(v.devanning) : '—'}</td>
+                            <td>${v.trimIn ? formatProdTime(v.trimIn) : '—'}</td>
+                            <td>${v.offLine ? formatProdTime(v.offLine) : '—'}</td>
+                            <td>${v.buyOff ? formatProdTime(v.buyOff) : '—'}</td>
+                            <td>${v.compoundIn ? formatProdTime(v.compoundIn) : '—'}</td>
+                            <td>${v.compoundOut ? formatProdTime(v.compoundOut) : '—'}</td>
                           </tr>
                         `).join('')}
                       </tbody>
