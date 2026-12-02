@@ -9209,12 +9209,12 @@ function renderPcKpi(rows) {
   }
 
   const states = [
-    { key: 'transit',    label: 'In Transit',    color: '#f59e0b' },
-    { key: 'planned',    label: 'Planned',       color: '#8b5cf6' },
-    { key: 'production', label: 'In Production', color: '#2563eb' },
-    { key: 'produced',   label: 'Produced',      color: '#14b8a6' },
-    { key: 'delivered',  label: 'Delivered',     color: '#6366f1' },
-    { key: 'complete',   label: 'Complete',      color: '#10b981' }
+    { key: 'transit',      label: 'In Transit',    color: '#f59e0b' },
+    { key: 'planned',      label: 'Planned',       color: '#8b5cf6' },
+    { key: 'inProduction', label: 'In Production', color: '#2563eb' }, // <-- FIXED
+    { key: 'produced',     label: 'Produced',      color: '#14b8a6' },
+    { key: 'delivered',    label: 'Delivered',     color: '#6366f1' },
+    { key: 'complete',     label: 'Complete',      color: '#10b981' }
   ];
 
   let html = '';
