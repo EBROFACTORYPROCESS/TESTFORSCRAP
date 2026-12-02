@@ -9219,7 +9219,10 @@ function renderPcKpi(rows) {
 
   let html = '';
   for (const s of states) {
-    const stateRows = rows.filter(r => r.state === s.key);
+    const stateRows = rows.filter(r => {
+      if (s.key === 'inProduction') return r.state === 'production';
+      return r.state === s.key;
+    });
     const count = stateRows.length;
     const totalQty = stateRows.reduce((sum, r) => sum + (Number(r.planQty) || r.actualVins || 0), 0);
     
