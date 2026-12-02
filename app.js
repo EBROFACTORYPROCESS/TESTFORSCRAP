@@ -8793,7 +8793,6 @@ async function handleTransitFiles(files) {
     if (!picked || !picked.length) return;
 
     const sheet = picked[0];
-   STATE.productionControl.transit.lastSheetName = sheet.name;
     const records = parseTransitSheet(sheet.rows);
     if (!records.length) {
       alert('No valid transit rows found in the selected sheet.');
@@ -8873,36 +8872,7 @@ async function reloadTransitFromHandle(handle) {
   if (perm !== 'granted') return;
   
   const f = await handle.getFile();
-  
-  // If we have a memorized sheet, read it directly without prompting
-  const lastSheet = STATE.productionControl.transit.lastSheetName;
-  if (lastSheet) {
-    try {
-      const sheets = await fileToSheetRows(f);
-      const targetSheet = sheets.find(s => s.name === lastSheet);
-      
-      if (targetSheet) {
-        const records = parseTransitSheet(targetSheet.rows);
-        STATE.productionControl.transit.records  = records;
-        STATE.productionControl.transit.sheets   = sheets;
-        STATE.productionControl.transit.lastFile = f;
-        STATE.productionControl.transit.fileName = f.name + ' :: ' + targetSheet.name;
-        STATE.productionControl.transit.loaded   = true;
-        
-        const p = $('#pcTransitPath'); if (p) p.value = STATE.productionControl.transit.fileName;
-        const btn = $('#pcTransitRepickSheet'); if (btn) btn.disabled = false;
-        
-        renderPcTransitPreview();
-        renderAllFileChips();
-        renderStoredFilesTab();
-        return;
-      }
-    } catch (e) {
-      console.warn('Failed to auto-load memorized sheet, falling back to prompt', e);
-    }
-  }
-  
-  // Fallback: If no memorized sheet or it failed, do the normal prompt
+  // Simply trigger the file load, which will prompt for the sheet again.
   await handleTransitFiles([f]);
 }
 /* ---------- Raw preview (visible confirmation the parser works) ---------- */
@@ -9156,8 +9126,12 @@ function buildMergedBatches() {
       basePlanDevanning: basePlanDevanning ? isoDate(new Date(basePlanDevanning)) : '',
       basePlanTrimIn:    basePlanTrimIn    ? isoDate(new Date(basePlanTrimIn))    : '',
       basePlanQty,
+      
       actualVins, 
-      actualOffline: countOffline, // Map the new variable name back
+      actualOffline: countOffline, 
+      actualBuyOff: countBuyOff, 
+      actualCompoundOut: countCompoundOut, 
+      
       actualTrimEarliest: milestones.actualTrimIn,
       milestones,
       isManual: !!m,
@@ -9406,7 +9380,9 @@ function renderPcTree(rows) {
         for (const r of sortedRows) {
           const isExpanded = PROD_BATCH_EXPANDED.has(r.id); // <-- ADD THIS
           const rowClass = 'pc-batch-row' + (r.isManual ? ' manual' : '');
-          const planQtyStr = fmt(Number(r.planQty) || 0);
+          // Use Plan Qty if it exists, otherwise fall back to the total VIN count as the denominator
+          const denominator = (Number(r.planQty) > 0) ? Number(r.planQty) : r.actualVins;
+          const planQtyStr = fmt(denominator);
 
           const offlineCell = r.actualVins > 0
             ? `<span class="pc-offline"><b>${fmt(r.actualOffline)}</b><small>/${planQtyStr}</small></span>`
