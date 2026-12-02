@@ -9068,17 +9068,20 @@ function buildMergedBatches() {
     const uniquePlanRows = [];
     const rawSourceRows = []; 
     const seenPlan = new Set();
-     
+    
     for (const row of planRows) {
       const sig = `${row.batch}|${row.trimIn}|${row.decanting}|${row.qty}`;
       if (!seenPlan.has(sig)) {
         seenPlan.add(sig);
         uniquePlanRows.push(row);
-        // Ensure we actually push the raw data
-        if (row._rawRow) rawSourceRows.push(            
+        if (row._rawRow) {
+          // Push an object containing the raw row AND the metadata
+          rawSourceRows.push({
             cells: row._rawRow,
             rowIndex: row._rowIndex,
-            fileName: row._fileName); 
+            fileName: row._fileName
+          });
+        }
       }
     }
     
