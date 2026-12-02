@@ -829,6 +829,7 @@ async function handleBomFiles(files) {
         const picked = await promptSheetSelection(sheets, f.name);
         if (!picked) continue;                             // user cancelled this file
         sheetsToProcess = picked;
+        STATE.productionControl.transit.lastSheetName = sheet.name;
       }
 
       for (const sheet of sheetsToProcess) {
@@ -8845,10 +8846,11 @@ async function repickTransitSheet() {
 
   STATE.productionControl.transit.records  = records;
   STATE.productionControl.transit.fileName = f.name + ' :: ' + sheet.name;
+  STATE.productionControl.transit.lastSheetName = sheet.name; // <-- Update memory
+  
   const p = $('#pcTransitPath'); if (p) p.value = STATE.productionControl.transit.fileName;
   renderPcTransitPreview();
 }
-
 async function pickTransitFile() {
   if (typeof window.showOpenFilePicker !== 'function') {
     const inp = document.createElement('input');
@@ -8887,7 +8889,36 @@ async function reloadTransitFromHandle(handle) {
   if (perm !== 'granted') return;
   
   const f = await handle.getFile();
-  // Simply trigger the file load, which will prompt for the sheet again.
+  const lastSheet = STATE.productionControl.transit.lastSheetName;
+  
+  // If we have a memorized sheet, try to load it directly without prompting
+  if (lastSheet) {
+    try {
+      const sheets = await fileToSheetRows(f);
+      const targetSheet = sheets.find(s => s.name === lastSheet);
+      
+      if (targetSheet) {
+        const records = parseTransitSheet(targetSheet.rows);
+        STATE.productionControl.transit.records  = records;
+        STATE.productionControl.transit.sheets   = sheets;
+        STATE.productionControl.transit.lastFile = f;
+        STATE.productionControl.transit.fileName = f.name + ' :: ' + targetSheet.name;
+        STATE.productionControl.transit.loaded   = true;
+        
+        const p = $('#pcTransitPath'); if (p) p.value = STATE.productionControl.transit.fileName;
+        const btn = $('#pcTransitRepickSheet'); if (btn) btn.disabled = false;
+        
+        renderPcTransitPreview();
+        renderAllFileChips();
+        renderStoredFilesTab();
+        return;
+      }
+    } catch (e) {
+      console.warn('Failed to auto-load memorized sheet, falling back to prompt', e);
+    }
+  }
+  
+  // Fallback: If no memorized sheet or it failed, do the normal prompt
   await handleTransitFiles([f]);
 }
 /* ---------- Raw preview (visible confirmation the parser works) ---------- */
