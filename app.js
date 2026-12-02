@@ -1515,7 +1515,12 @@ async function handleBatchFiles(files) {
     const allBatches = [];
     const sheetsReport = [];
     for (const sheet of sheetsToProcess) {
-      const parsed = parseBatches(sheet.rows, f.name); 
+      // Save the actual headers (Row 0) from the Excel file
+      if (sheet.rows && sheet.rows.length > 0) {
+        STATE.batchHeaders = sheet.rows[0];
+      }
+      
+      const parsed = parseBatches(sheet.rows, f.name);
       /* Prefer the sheet's own name; fall back to the filename. */
       const meta = parseLineMeta(sheet.name, f.name);
 
@@ -9723,10 +9728,14 @@ function openSourceDataModal(batchId) {
 
     const cells = rawSourceRows[0].cells;
     
-    // We don't have the header row stored in rawSourceRows, but we can use generic Col 1, Col 2...
-    let html = `<thead><tr><th style="width:60px">Excel Row</th>`;
+    // Use the saved headers, or fallback to generic Col if not found
+    const headers = STATE.batchHeaders || [];
+    
+    let html = `<thead><tr><th style="width:60px; min-width:60px;">Excel Row</th>`;
     for (let i = 0; i < cells.length; i++) {
-      html += `<th>Col ${i + 1}</th>`;
+      // Use the actual header name if it exists, otherwise use "Col N"
+      const headerName = headers[i] ? String(headers[i]) : `Col ${i + 1}`;
+      html += `<th>${escapeHtml(headerName)}</th>`;
     }
     html += `</tr></thead><tbody>`;
 
@@ -9741,7 +9750,7 @@ function openSourceDataModal(batchId) {
         else if (cell == null) val = '';
         
         // Removed 'nowrap', added 'max-width' and 'word-wrap' to fix the squishing
-        html += `<td style="white-space: normal; min-width: 80px; max-width: 200px; word-wrap: break-word; vertical-align: top;">${escapeHtml(String(val))}</td>`;
+        html += `<td style="white-space: normal; min-width: 80px; max-width: 250px; word-wrap: break-word; vertical-align: top;">${escapeHtml(String(val))}</td>`;
       }
       html += `</tr>`;
     }
@@ -9752,7 +9761,6 @@ function openSourceDataModal(batchId) {
   modal.classList.remove('hidden');
   document.body.style.overflow = 'hidden';
 }
-
 function closeSourceDataModal() {
   $('#sourceDataModal').classList.add('hidden');
   document.body.style.overflow = '';
