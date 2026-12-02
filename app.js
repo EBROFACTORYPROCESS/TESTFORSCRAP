@@ -8623,7 +8623,7 @@ function openScrapDetail(index) {
   $('#sd_obs').value = r.obs || '—';
   $('#sd_operator').value = r.operator || '—';
 
-  $('#sdTitle').textContent = `Details: ${r.file || 'Scrap Record'}`;
+  $('#srcTitle').textContent = `Details: ${r.file || 'Scrap Record'}`;
   $('#sdSubtitle').textContent = `Ticket: ${r.ticketId || 'N/A'}`;
   
   $('#sdImage').style.display = 'none';
@@ -9717,14 +9717,15 @@ function openSourceDataModal(batchId) {
   const rawSourceRows = targetRow.rawSourceRows || [];
   const modal = $('#sourceDataModal');
   
-  $('#sdTitle').textContent = `Source Data — Batch ${batchId}`;
+  // Use the new specific IDs
+  $('#srcTitle').textContent = `Source Data — Batch ${batchId}`;
   
   if (!rawSourceRows.length) {
-    $('#sdSubtitle').textContent = 'No planning data found for this batch in the Excel file.';
+    $('#srcSubtitle').textContent = 'No planning data found for this batch in the Excel file.';
     $('#sdRawTable').innerHTML = '';
   } else {
     const fileInfo = rawSourceRows.map(r => `${r.fileName} (Row ${r.rowIndex})`).join(', ');
-    $('#sdSubtitle').innerHTML = `Found in: <b>${escapeHtml(fileInfo)}</b>`;
+    $('#srcSubtitle').innerHTML = `Found in: <b>${escapeHtml(fileInfo)}</b>`;
 
     const cells = rawSourceRows[0].cells;
     const headers = STATE.batchHeaders || [];
@@ -9745,7 +9746,6 @@ function openSourceDataModal(batchId) {
         if (cell instanceof Date) val = fmtDate(cell);
         else if (cell == null) val = '';
         
-        // No max-width, so the text won't truncate
         html += `<td>${escapeHtml(String(val))}</td>`;
       }
       html += `</tr>`;
