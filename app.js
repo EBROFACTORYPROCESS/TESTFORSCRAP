@@ -9273,6 +9273,7 @@ function applyPcFilter(rows, filter, search, dateFrom, dateTo, timeField) {
   return out;
 }
 /* ---------- Tree renderer ---------- */
+/* ---------- Tree renderer ---------- */
 function renderPcTree(rows) {
   const tree = $('#pcTree');
   if (!tree) return;
@@ -9282,7 +9283,6 @@ function renderPcTree(rows) {
     return;
   }
 
-  /* Group: line → model → colour → rows */
   /* Group: line → model → status → rows */
   const lineMap = new Map();
   for (const r of rows) {
@@ -9304,7 +9304,7 @@ function renderPcTree(rows) {
   const sortedLines = Array.from(lineMap.entries())
     .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
 
-  /* Column layout — locked in phase 2B, editable in 3 */
+  /* Column layout */
   const COLS = [
     { id: 'toggle',        label: '',                cls: '' },
     { id: 'batch',         label: 'Batch',           cls: 'mono' },
@@ -9326,41 +9326,44 @@ function renderPcTree(rows) {
 
   let html = '';
   for (const [line, modelMap] of sortedLines) {
+    /* Aggregate Line totals */
     const lineRows = [];
-    for (const cm of modelMap.values())
-      for (const cg of cm.values())
-        lineRows.push(...cg.rows);
+    for (const sm of modelMap.values())
+      for (const sg of sm.values())
+        lineRows.push(...sg.rows);
 
     const linePlanned = lineRows.reduce((s, r) => s + (Number(r.planQty) || 0), 0);
     const lineActual  = lineRows.reduce((s, r) => s + r.actualOffline, 0);
     const lineOpen    = !PC_LINE_COLLAPSED.has(line);
 
     html += `<details class="prod-line-group" data-line="${escapeHtml(line)}" ${lineOpen ? 'open' : ''}>
-        <summary class="prod-spec-header">
-          <span class="spec-name">${escapeHtml(model)}</span>
-          <span class="spec-count">
-            ${modelRows.length} batch${modelRows.length === 1 ? '' : 'es'} ·
-            ${statusMap.size} status group${statusMap.size === 1 ? '' : 's'} ·
-            <b>${fmt(modelPlanned)}</b> planned
-          </span>
-        </summary>
+      <summary class="prod-line-header">
+        <span class="line-name">${escapeHtml(line)}</span>
+        <span class="line-count">
+          ${modelMap.size} model${modelMap.size === 1 ? '' : 's'} ·
+          ${lineRows.length} batch${lineRows.length === 1 ? '' : 'es'} ·
+          <b>${fmt(linePlanned)}</b> planned ·
+          <b>${fmt(lineActual)}</b> offline
+        </span>
+      </summary>
       <div class="prod-spec-list">`;
 
     const sortedModels = Array.from(modelMap.entries())
       .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
 
-    for (const [model, colorMap] of sortedModels) {
+    for (const [modelName, statusMap] of sortedModels) {
+      /* Aggregate Model totals */
       const modelRows = [];
-      for (const cg of colorMap.values()) modelRows.push(...cg.rows);
+      for (const sg of statusMap.values()) modelRows.push(...sg.rows);
       const modelPlanned = modelRows.reduce((s, r) => s + (Number(r.planQty) || 0), 0);
-      const modelOpen    = !PC_MODEL_COLLAPSED.has(line + '||' + model);
+      const modelOpen    = !PC_MODEL_COLLAPSED.has(line + '||' + modelName);
 
-      html += `<details class="prod-spec-group" data-line="${escapeHtml(line)}" data-model="${escapeHtml(model)}" ${modelOpen ? 'open' : ''}>
+      html += `<details class="prod-spec-group" data-line="${escapeHtml(line)}" data-model="${escapeHtml(modelName)}" ${modelOpen ? 'open' : ''}>
         <summary class="prod-spec-header">
-          <span class="spec-name">${escapeHtml(model)}</span>
+          <span class="spec-name">${escapeHtml(modelName)}</span>
           <span class="spec-count">
             ${modelRows.length} batch${modelRows.length === 1 ? '' : 'es'} ·
-            ${colorMap.size} colour${colorMap.size === 1 ? '' : 's'} ·
+            ${statusMap.size} status group${statusMap.size === 1 ? '' : 's'} ·
             <b>${fmt(modelPlanned)}</b> planned
           </span>
         </summary>
@@ -9371,9 +9374,9 @@ function renderPcTree(rows) {
 
       for (const [skey, sg] of sortedStatuses) {
         const statusPlanned = sg.rows.reduce((s, r) => s + (Number(r.planQty) || 0), 0);
-        const statusOpen    = !PC_COLOR_COLLAPSED.has(line + '||' + model + '||' + skey); // Reusing the color collapsed set
+        const statusOpen    = !PC_COLOR_COLLAPSED.has(line + '||' + modelName + '||' + skey);
 
-        html += `<details class="prod-color-group" data-line="${escapeHtml(line)}" data-model="${escapeHtml(model)}" data-color="${escapeHtml(skey)}" ${statusOpen ? 'open' : ''}>
+        html += `<details class="prod-color-group" data-line="${escapeHtml(line)}" data-model="${escapeHtml(modelName)}" data-color="${escapeHtml(skey)}" ${statusOpen ? 'open' : ''}>
           <summary class="prod-color-header">
             <span class="pc-state ${sg.key}" style="margin-right:8px;">${escapeHtml(sg.label)}</span>
             <span class="color-count" style="margin-left:auto;">
@@ -9388,13 +9391,13 @@ function renderPcTree(rows) {
               </tr></thead>
               <tbody>`;
 
-        const sortedRows = cg.rows.slice().sort((a, b) =>
+        const sortedRows = sg.rows.slice().sort((a, b) =>
           a.id.localeCompare(b.id, undefined, { numeric: true }));
 
         for (const r of sortedRows) {
-          const isExpanded = PROD_BATCH_EXPANDED.has(r.id); // <-- ADD THIS
+          const isExpanded = PROD_BATCH_EXPANDED.has(r.id);
           const rowClass = 'pc-batch-row' + (r.isManual ? ' manual' : '');
-          // Use Plan Qty if it exists, otherwise fall back to the total VIN count as the denominator
+          
           const denominator = (Number(r.planQty) > 0) ? Number(r.planQty) : r.actualVins;
           const planQtyStr = fmt(denominator);
 
@@ -9434,11 +9437,12 @@ function renderPcTree(rows) {
             <td class="num">${buyOffCell}</td>
             <td class="num">${compoundOutCell}</td>
           </tr>`;
-         if (isExpanded && r.hasExec) {
+          
+          if (isExpanded && r.hasExec) {
             const execBatch = STATE.production.batches.get(r.id);
             const vins = execBatch ? execBatch.vins : [];
             html += `<tr class="prod-batch-detail-row">
-              <td colspan="13">
+              <td colspan="16">
                 <div class="prod-batch-detail">
                   <div class="prod-batch-detail-title">VINs in <b>${escapeHtml(r.id)}</b> — ${vins.length} vehicles</div>
                   <div class="table-wrap" style="max-height:300px">
@@ -9483,6 +9487,7 @@ function renderPcTree(rows) {
   }
 
   tree.innerHTML = html;
+  
   tree.querySelectorAll('.prod-batch-toggle').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation();
@@ -9492,7 +9497,7 @@ function renderPcTree(rows) {
       renderProductionControl();
     });
   });
-  /* Persist collapse state */
+  
   tree.querySelectorAll('details.prod-line-group').forEach(d => {
     d.addEventListener('toggle', () => {
       const k = d.dataset.line;
