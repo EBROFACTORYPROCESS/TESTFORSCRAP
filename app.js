@@ -9065,7 +9065,7 @@ function buildMergedBatches() {
     const planRows = STATE.batches.filter(b => b.batch === id);
     // Deduplicate planRows by a unique signature (batch + dates + qty) just in case
     const uniquePlanRows = [];
-    const rawSourceRows = []; /
+    const rawSourceRows = []; 
     const seenPlan = new Set();
     for (const row of planRows) {
       const sig = `${row.batch}|${row.trimIn}|${row.decanting}|${row.qty}`;
