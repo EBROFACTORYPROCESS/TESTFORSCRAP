@@ -9181,51 +9181,68 @@ function renderPcKpi(rows) {
     el.innerHTML = '<div class="hint" style="margin:0">Load at least one input file to begin.</div>';
     return;
   }
-  const transit  = rows.filter(r => r.state === 'transit').length;
-  const planned  = rows.filter(r => r.state === 'planned').length;
-  const prod     = rows.filter(r => r.state === 'production').length;
-  const produced = rows.filter(r => r.state === 'produced').length;
-  const delivered = rows.filter(r => r.state === 'delivered').length;
-  const complete = rows.filter(r => r.state === 'complete').length;
-  const plannedQty  = rows.reduce((s, r) => s + (Number(r.planQty) || 0), 0);
-  const actualVins  = rows.reduce((s, r) => s + r.actualVins, 0);
-  const actualOff   = rows.reduce((s, r) => s + r.actualOffline, 0);
-  
-  const currentFilter = $('#pcFilter')?.value || 'all';
 
-  function kpiCard(label, value, sub, color, filterKey) {
-    const isActive = currentFilter === filterKey;
-    const style = isActive ? `border: 2px solid ${color}; box-shadow: 0 0 0 2px ${color}33;` : 'border: 1px solid var(--border);';
-    const cursor = filterKey ? 'cursor: pointer;' : '';
-    return `
-      <div class="kpi-compact" style="${style} ${cursor}" data-filter="${filterKey || ''}" title="Click to filter">
-        <div class="kpi-bar" style="background:${color}"></div>
+  const states = [
+    { key: 'transit',    label: 'In Transit',    color: '#f59e0b' },
+    { key: 'planned',    label: 'Planned',       color: '#8b5cf6' },
+    { key: 'production', label: 'In Production', color: '#2563eb' },
+    { key: 'produced',   label: 'Produced',      color: '#14b8a6' },
+    { key: 'delivered',  label: 'Delivered',     color: '#6366f1' },
+    { key: 'complete',   label: 'Complete',      color: '#10b981' }
+  ];
+
+  let html = '';
+  for (const s of states) {
+    const stateRows = rows.filter(r => r.state === s.key);
+    const count = stateRows.length;
+    const totalQty = stateRows.reduce((sum, r) => sum + (Number(r.planQty) || r.actualVins || 0), 0);
+    
+    // Group by Line → Model
+    const groupMap = new Map();
+    for (const r of stateRows) {
+      const line = r.line || '—';
+      const model = r.model || '—';
+      const key = `${line}||${model}`;
+      if (!groupMap.has(key)) groupMap.set(key, { line, model, batches: 0, qty: 0 });
+      const g = groupMap.get(key);
+      g.batches++;
+      g.qty += (Number(r.planQty) || r.actualVins || 0);
+    }
+
+    const groupsHtml = Array.from(groupMap.values())
+      .sort((a, b) => b.qty - a.qty)
+      .slice(0, 5) // Show top 5 groups
+      .map(g => `
+        <div class="byModel-row" style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:4px;">
+          <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:65%;">${escapeHtml(g.line)} - ${escapeHtml(g.model)}</span>
+          <span style="font-weight:600; color:var(--text);">${g.batches}b · ${fmt(g.qty)}v</span>
+        </div>
+      `).join('');
+
+    const currentFilter = $('#pcFilter')?.value || 'all';
+    const isActive = currentFilter === s.key;
+    const style = isActive ? `border: 2px solid ${s.color}; box-shadow: 0 0 0 2px ${s.color}33;` : 'border: 1px solid var(--border);';
+
+    html += `
+      <div class="kpi-compact" style="${style} cursor: pointer;" data-filter="${s.key}" title="Click to filter by ${s.label}">
+        <div class="kpi-bar" style="background:${s.color}"></div>
         <div class="kpi-body">
-          <div class="kpi-label">${escapeHtml(label)}</div>
-          <div class="kpi-value">${fmt(value)}<span class="kpi-sub">${sub}</span></div>
+          <div class="kpi-label">${s.label}</div>
+          <div class="kpi-value">${fmt(count)}<span class="kpi-sub">batches · ${fmt(totalQty)} veh</span></div>
+          ${groupsHtml ? `<div class="byModel" style="margin-top:6px; border-top:1px dashed #e2e8f0; padding-top:4px;">${groupsHtml}</div>` : ''}
         </div>
       </div>`;
   }
 
-  el.innerHTML = 
-    kpiCard('In Transit', transit, 'batches', '#f59e0b', 'transit') +
-    kpiCard('Planned', planned, 'batches', '#8b5cf6', 'planned') +
-    kpiCard('In Production', prod, 'batches', '#2563eb', 'inProduction') +
-    kpiCard('Produced', produced, 'batches', '#14b8a6', 'produced') +       // NEW
-    kpiCard('Delivered', delivered, 'batches', '#6366f1', 'delivered') +   // NEW
-    kpiCard('Complete', complete, 'batches', '#10b981', 'complete');
+  el.innerHTML = html;
 
-  // Wire up the click events
   el.querySelectorAll('.kpi-compact').forEach(card => {
     card.addEventListener('click', () => {
       const filterKey = card.dataset.filter;
-      if (!filterKey) return; // Ignore clicks on Qty/VINs cards
-      
+      if (!filterKey) return;
       const sel = $('#pcFilter');
-      // If clicking the same filter that is active, reset to 'all'. Otherwise, apply the filter.
       if (sel.value === filterKey) sel.value = 'all';
       else sel.value = filterKey;
-      
       renderProductionControl();
     });
   });
@@ -9389,13 +9406,21 @@ function renderPcTree(rows) {
         for (const r of sortedRows) {
           const isExpanded = PROD_BATCH_EXPANDED.has(r.id); // <-- ADD THIS
           const rowClass = 'pc-batch-row' + (r.isManual ? ' manual' : '');
+          const planQtyStr = fmt(Number(r.planQty) || 0);
+
           const offlineCell = r.actualVins > 0
-            ? `<span class="pc-offline"><b>${fmt(r.actualOffline)}</b><small>/${fmt(Number(r.planQty) || 0)}</small></span>`
+            ? `<span class="pc-offline"><b>${fmt(r.actualOffline)}</b><small>/${planQtyStr}</small></span>`
+            : `<span class="pc-offline empty">—</span>`;
+
+          const buyOffCell = r.actualVins > 0
+            ? `<span class="pc-offline"><b>${fmt(r.actualBuyOff)}</b><small>/${planQtyStr}</small></span>`
+            : `<span class="pc-offline empty">—</span>`;
+
+          const compoundOutCell = r.actualVins > 0
+            ? `<span class="pc-offline"><b>${fmt(r.actualCompoundOut)}</b><small>/${planQtyStr}</small></span>`
             : `<span class="pc-offline empty">—</span>`;
             
           const actualTrimCell = r.milestones?.actualTrimIn ? fmtDate(new Date(r.milestones.actualTrimIn)) : '—';
-          const actualBuyOffCell = r.milestones?.actualBuyOff ? fmtDate(new Date(r.milestones.actualBuyOff)) : '—';
-          const actualCompoundOutCell = r.milestones?.actualCompoundOut ? fmtDate(new Date(r.milestones.actualCompoundOut)) : '—';
 
           html += `<tr class="${rowClass}" data-batch="${escapeHtml(r.id)}">
             <td>
@@ -9416,8 +9441,8 @@ function renderPcTree(rows) {
             <td class="num">${fmt(r.actualVins)}</td>
             <td>${actualTrimCell}</td>
             <td class="num">${offlineCell}</td>
-            <td>${actualBuyOffCell}</td>
-            <td>${actualCompoundOutCell}</td>
+            <td class="num">${buyOffCell}</td>
+            <td class="num">${compoundOutCell}</td>
           </tr>`;
          if (isExpanded && r.hasExec) {
             const execBatch = STATE.production.batches.get(r.id);
