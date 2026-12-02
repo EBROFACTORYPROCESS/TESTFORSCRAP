@@ -9602,6 +9602,7 @@ function renderProductionControl() {
   renderPcTree(filtered);
   renderPcTransitPreview();
   renderPcLineDaily();
+  renderProductionVinTable();
   pcUpdateEditCount();
 }
 
