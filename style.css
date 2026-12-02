@@ -2188,3 +2188,35 @@ details.prod-line-group:not([open]) > .prod-line-header::before {
   vertical-align: top;
   line-height: 1.4;
 }
+/* Source Data Modal Table */
+#sdRawTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+#sdRawTable th {
+  background: #f8fafc;
+  padding: 8px;
+  text-align: left;
+  border-bottom: 2px solid #e2e8f0;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  white-space: nowrap; /* Prevents header text from wrapping */
+}
+#sdRawTable th:first-child {
+  width: 60px;
+  min-width: 60px;
+  text-align: center;
+}
+#sdRawTable td {
+  padding: 8px;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: top;
+  line-height: 1.4;
+}
+#sdRawTable td:first-child {
+  text-align: center;
+  font-weight: 600;
+  background: #f8fafc;
+}
