@@ -9072,6 +9072,8 @@ function buildMergedBatches() {
       if (!seenPlan.has(sig)) {
         seenPlan.add(sig);
         uniquePlanRows.push(row);
+        // Ensure we actually push the raw data
+        if (row._rawRow) rawSourceRows.push(row._rawRow); 
       }
     }
     
@@ -9695,10 +9697,8 @@ bindProductionControl = function() {
    SOURCE DATA MODAL
    ========================================================= */
 function openSourceDataModal(batchId) {
-  // Find the merged row to get the raw data
   const rows = buildMergedBatches();
   const targetRow = rows.find(r => r.id === batchId);
-  
   if (!targetRow) return;
 
   const rawRows = targetRow.rawSourceRows || [];
@@ -9707,24 +9707,28 @@ function openSourceDataModal(batchId) {
   $('#sdTitle').textContent = `Source Data — Batch ${batchId}`;
   
   if (!rawRows.length) {
-    $('#sdSubtitle').textContent = 'No planning data found for this batch.';
-    $('#sdRawTable').innerHTML = `<tr><td>This batch likely comes from the Transit or Execution file only.</td></tr>`;
+    $('#sdSubtitle').textContent = 'No planning data found for this batch in the Excel file.';
+    $('#sdRawTable').innerHTML = '';
   } else {
     $('#sdSubtitle').textContent = `Found ${rawRows.length} row(s) in the Planning file for this batch.`;
     
-    // Build the table
-    // Assuming the first row is the header row (we extract column names from it)
-    const headerRow = rawRows[0].map((_, i) => `<th>Col ${i + 1}</th>`).join('');
+    // Generate headers based on column count
+    const colCount = rawRows[0].length;
+    let headerHtml = '<tr>';
+    for (let i = 0; i < colCount; i++) {
+      headerHtml += `<th>Col ${i + 1}</th>`; // Generic fallback
+    }
+    headerHtml += '</tr>';
     
-    let html = `<thead><tr>${headerRow}</tr></thead><tbody>`;
+    let html = `<thead>${headerHtml}</thead><tbody>`;
     for (const row of rawRows) {
       html += `<tr>`;
       for (const cell of row) {
-        // If it's a Date object, format it properly
         let val = cell;
         if (cell instanceof Date) val = fmtDate(cell);
         else if (cell == null) val = '';
         
+        // Highlight the specific cell if it's an edited quantity
         html += `<td style="white-space:nowrap">${escapeHtml(String(val))}</td>`;
       }
       html += `</tr>`;
