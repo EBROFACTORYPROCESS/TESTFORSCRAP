@@ -740,6 +740,21 @@
 <div id="filterPopup" class="filter-popup hidden"></div>
 <input type="file" id="prodInput" accept=".csv,.tsv,.txt" hidden />
 <input type="file" id="batchInput" accept=".csv,.xlsx,.xls" hidden />
+  <!-- ============ Source Data Modal ============ -->
+<div id="sourceDataModal" class="modal-overlay hidden">
+  <div class="modal-box" style="width:min(1200px, 95vw);">
+    <div class="modal-header">
+      <div>
+        <h3 id="sdTitle">Source Data</h3>
+        <div class="bdm-subtitle" id="sdSubtitle"></div>
+      </div>
+      <button class="modal-close" onclick="closeSourceDataModal()">✕</button>
+    </div>
+    <div class="modal-body" style="padding: 0; overflow: auto; max-height: 70vh;">
+      <table id="sdRawTable" class="compact" style="width:100%; border-collapse: collapse;"></table>
+    </div>
+  </div>
+</div>
 <script src="app.js"></script>
 </body>
 </html>
