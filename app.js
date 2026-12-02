@@ -6096,6 +6096,7 @@ async function autoReloadStoredFiles() {
   for (const [slotKey, slot] of Object.entries(STORED_SLOTS)) {
     const { handle, perm } = await getSlotStatus(slotKey);
     if (!handle || perm !== 'granted') continue;
+    
     const fn = window[slot.reloadFn];
     if (typeof fn === 'function') {
       try { await fn(handle); } catch (e) { console.error(`Auto-reload ${slotKey}:`, e); }
@@ -8901,9 +8902,10 @@ async function reloadTransitFromHandle(handle) {
   if (perm !== 'granted') return;
   
   const f = await handle.getFile();
+  
+  // Memory logic for sheet selection
   const lastSheet = STATE.productionControl.transit.lastSheetName;
   
-  // If we have a memorized sheet, try to load it directly without prompting
   if (lastSheet) {
     try {
       const sheets = await fileToSheetRows(f);
@@ -8930,7 +8932,7 @@ async function reloadTransitFromHandle(handle) {
     }
   }
   
-  // Fallback: If no memorized sheet or it failed, do the normal prompt
+  // Fallback if no memory exists
   await handleTransitFiles([f]);
 }
 /* ---------- Raw preview (visible confirmation the parser works) ---------- */
