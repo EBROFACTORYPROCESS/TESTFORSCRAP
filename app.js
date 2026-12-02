@@ -1682,6 +1682,7 @@ function parseBatches(rows) {
       colorCode:  String(r[c.colorCode] || '').trim(),
       carroceria: String(r[c.carroceria] || '').trim(),
       mwo:        String(r[c.mwo] || '').trim(),
+      _rawRow:    r, 
       _stage: 'unassigned',
       _warehouse: null
     });
@@ -9064,6 +9065,7 @@ function buildMergedBatches() {
     const planRows = STATE.batches.filter(b => b.batch === id);
     // Deduplicate planRows by a unique signature (batch + dates + qty) just in case
     const uniquePlanRows = [];
+    const rawSourceRows = []; /
     const seenPlan = new Set();
     for (const row of planRows) {
       const sig = `${row.batch}|${row.trimIn}|${row.decanting}|${row.qty}`;
@@ -9193,7 +9195,8 @@ function buildMergedBatches() {
       hasPlan:  !!(p || m),
       hasExec:  !!e,
       hasTransit: !!t,
-      state, stateLabel, stateClass
+      state, stateLabel, stateClass,
+      rawSourceRows 
     });
   }
   return rows;
@@ -9485,7 +9488,7 @@ function renderPcTree(rows) {
             <td>${r.eta ? fmtDate(new Date(r.eta + 'T00:00:00')) : '—'}</td>
             <td>${r.planDevanning ? fmtDate(new Date(r.planDevanning + 'T00:00:00')) : '—'}</td>
             <td>${r.planTrimIn    ? fmtDate(new Date(r.planTrimIn    + 'T00:00:00')) : '—'}</td>
-            <td class="num">${fmt(Number(r.planQty) || 0)}</td>
+                        <td class="num" style="cursor:pointer; text-decoration: underline dotted;" ondblclick="openSourceDataModal('${escapeHtml(r.id)}')">${fmt(Number(r.planQty) || 0)}</td>
             <td class="num">${fmt(r.actualVins)}</td>
             <td>${actualTrimCell}</td>
             <td class="num">${offlineCell}</td>
