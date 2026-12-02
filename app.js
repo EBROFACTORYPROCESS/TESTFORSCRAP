@@ -9387,6 +9387,7 @@ function renderPcTree(rows) {
           a.id.localeCompare(b.id, undefined, { numeric: true }));
 
         for (const r of sortedRows) {
+          const isExpanded = PROD_BATCH_EXPANDED.has(r.id); // <-- ADD THIS
           const rowClass = 'pc-batch-row' + (r.isManual ? ' manual' : '');
           const offlineCell = r.actualVins > 0
             ? `<span class="pc-offline"><b>${fmt(r.actualOffline)}</b><small>/${fmt(Number(r.planQty) || 0)}</small></span>`
