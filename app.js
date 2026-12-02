@@ -9253,8 +9253,22 @@ function applyPcFilter(rows, filter, search, dateFrom, dateTo, timeField) {
 
   if (search) {
     const q = search.toLowerCase();
-    out = out.filter(r =>
-      `${r.id} ${r.model} ${r.color} ${r.line} ${r.variance}`.toLowerCase().includes(q));
+    out = out.filter(r => {
+      // 1. Check standard text fields
+      const hay = `${r.id} ${r.model} ${r.color} ${r.line} ${r.variance}`.toLowerCase();
+      if (hay.includes(q)) return true;
+      
+      // 2. Check VINs inside the execution file
+      const execBatch = STATE.production.batches.get(r.id);
+      if (execBatch && execBatch.vins) {
+        return execBatch.vins.some(v => 
+          (v.code && v.code.toLowerCase().includes(q)) || 
+          (v.sequence && v.sequence.toLowerCase().includes(q))
+        );
+      }
+      
+      return false;
+    });
   }
   return out;
 }
@@ -9269,20 +9283,22 @@ function renderPcTree(rows) {
   }
 
   /* Group: line → model → colour → rows */
+  /* Group: line → model → status → rows */
   const lineMap = new Map();
   for (const r of rows) {
     const line  = r.line  || '(no line)';
     const model = r.model || '(no model)';
-    const color = r.color || '(no colour)';
-    const cc    = r.colorCode || '';
+    const statusKey = r.state; 
+    const statusLabel = r.stateLabel;
 
     if (!lineMap.has(line)) lineMap.set(line, new Map());
     const modelMap = lineMap.get(line);
     if (!modelMap.has(model)) modelMap.set(model, new Map());
-    const colorMap = modelMap.get(model);
-    const ckey = color + '||' + cc;
-    if (!colorMap.has(ckey)) colorMap.set(ckey, { color, colorCode: cc, rows: [] });
-    colorMap.get(ckey).rows.push(r);
+    const statusMap = modelMap.get(model);
+    
+    const skey = statusKey;
+    if (!statusMap.has(skey)) statusMap.set(skey, { key: statusKey, label: statusLabel, rows: [] });
+    statusMap.get(skey).rows.push(r);
   }
 
   const sortedLines = Array.from(lineMap.entries())
@@ -9320,15 +9336,14 @@ function renderPcTree(rows) {
     const lineOpen    = !PC_LINE_COLLAPSED.has(line);
 
     html += `<details class="prod-line-group" data-line="${escapeHtml(line)}" ${lineOpen ? 'open' : ''}>
-      <summary class="prod-line-header">
-        <span class="line-name">${escapeHtml(line)}</span>
-        <span class="line-count">
-          ${modelMap.size} model${modelMap.size === 1 ? '' : 's'} ·
-          ${lineRows.length} batch${lineRows.length === 1 ? '' : 'es'} ·
-          <b>${fmt(linePlanned)}</b> planned ·
-          <b>${fmt(lineActual)}</b> offline
-        </span>
-      </summary>
+        <summary class="prod-spec-header">
+          <span class="spec-name">${escapeHtml(model)}</span>
+          <span class="spec-count">
+            ${modelRows.length} batch${modelRows.length === 1 ? '' : 'es'} ·
+            ${statusMap.size} status group${statusMap.size === 1 ? '' : 's'} ·
+            <b>${fmt(modelPlanned)}</b> planned
+          </span>
+        </summary>
       <div class="prod-spec-list">`;
 
     const sortedModels = Array.from(modelMap.entries())
@@ -9351,20 +9366,19 @@ function renderPcTree(rows) {
         </summary>
         <div class="prod-color-list">`;
 
-      const sortedColors = Array.from(colorMap.entries())
-        .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
+      const sortedStatuses = Array.from(statusMap.entries())
+        .sort((a, b) => a[0].localeCompare(b[0]));
 
-      for (const [ckey, cg] of sortedColors) {
-        const colorPlanned = cg.rows.reduce((s, r) => s + (Number(r.planQty) || 0), 0);
-        const colorOpen    = !PC_COLOR_COLLAPSED.has(line + '||' + model + '||' + ckey);
+      for (const [skey, sg] of sortedStatuses) {
+        const statusPlanned = sg.rows.reduce((s, r) => s + (Number(r.planQty) || 0), 0);
+        const statusOpen    = !PC_COLOR_COLLAPSED.has(line + '||' + model + '||' + skey); // Reusing the color collapsed set
 
-        html += `<details class="prod-color-group" data-line="${escapeHtml(line)}" data-model="${escapeHtml(model)}" data-color="${escapeHtml(ckey)}" ${colorOpen ? 'open' : ''}>
+        html += `<details class="prod-color-group" data-line="${escapeHtml(line)}" data-model="${escapeHtml(model)}" data-color="${escapeHtml(skey)}" ${statusOpen ? 'open' : ''}>
           <summary class="prod-color-header">
-            <span class="color-code" style="${colorBadgeStyle(cg.colorCode)}">${escapeHtml(cg.colorCode || '??')}</span>
-            <span class="color-name">${escapeHtml(model)} ${escapeHtml(cg.color)}</span>
-            <span class="color-count">
-              ${cg.rows.length} batch${cg.rows.length === 1 ? '' : 'es'} ·
-              <b>${fmt(colorPlanned)}</b> planned
+            <span class="pc-state ${sg.key}" style="margin-right:8px;">${escapeHtml(sg.label)}</span>
+            <span class="color-count" style="margin-left:auto;">
+              ${sg.rows.length} batch${sg.rows.length === 1 ? '' : 'es'} ·
+              <b>${fmt(statusPlanned)}</b> planned
             </span>
           </summary>
           <div class="prod-batch-list">
