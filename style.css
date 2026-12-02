@@ -2167,3 +2167,24 @@ details.prod-line-group:not([open]) > .prod-line-header::before {
 /* New Production Control States */
 .pc-state.produced  { background: #ccfbf1; color: #115e59; } /* Teal */
 .pc-state.delivered { background: #e0e7ff; color: #3730a3; } /* Indigo */
+/* Source Data Modal Table */
+#sdRawTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+#sdRawTable th {
+  background: #f8fafc;
+  padding: 8px;
+  text-align: left;
+  border-bottom: 2px solid #e2e8f0;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+#sdRawTable td {
+  padding: 8px;
+  border-bottom: 1px solid #e2e8f0;
+  vertical-align: top;
+  line-height: 1.4;
+}
