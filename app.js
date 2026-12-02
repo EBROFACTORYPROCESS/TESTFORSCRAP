@@ -1520,7 +1520,7 @@ async function handleBatchFiles(files) {
         STATE.batchHeaders = sheet.rows[0];
       }
       
-      const parsed = parseBatches(sheet.rows, f.name);
+      const parsed = parseBatches(sheet.rows, f); 
       /* Prefer the sheet's own name; fall back to the filename. */
       const meta = parseLineMeta(sheet.name, f.name);
 
@@ -1595,7 +1595,7 @@ function parseLineMeta(...names) {
   return { line: '', planYear: '' };
 }
 
-function parseBatches(rows, fileName = '') {
+function parseBatches(rows, fileObj = null) {
   if (!rows.length) return [];
 
   /* ============ LINE A — header normalisation ============ */
@@ -1689,7 +1689,7 @@ function parseBatches(rows, fileName = '') {
       mwo:        String(r[c.mwo] || '').trim(),
       _rawRow:    r, 
       _rowIndex:  i + 1, // <-- ADD THIS (Excel row number)
-      _fileName:  fileName, // <-- ADD THIS
+      _fileName:  fileObj ? fileObj.name : 'Unknown File',
       _stage: 'unassigned',
       _warehouse: null
     });
@@ -9727,13 +9727,10 @@ function openSourceDataModal(batchId) {
     $('#sdSubtitle').innerHTML = `Found in: <b>${escapeHtml(fileInfo)}</b>`;
 
     const cells = rawSourceRows[0].cells;
-    
-    // Use the saved headers, or fallback to generic Col if not found
     const headers = STATE.batchHeaders || [];
     
     let html = `<thead><tr><th style="width:60px; min-width:60px;">Excel Row</th>`;
     for (let i = 0; i < cells.length; i++) {
-      // Use the actual header name if it exists, otherwise use "Col N"
       const headerName = headers[i] ? String(headers[i]) : `Col ${i + 1}`;
       html += `<th>${escapeHtml(headerName)}</th>`;
     }
@@ -9741,7 +9738,6 @@ function openSourceDataModal(batchId) {
 
     for (const r of rawSourceRows) {
       html += `<tr>`;
-      // Highlight the Excel row number
       html += `<td class="mono" style="font-weight:600; background:#f8fafc; text-align:center;">${r.rowIndex}</td>`;
       
       for (const cell of r.cells) {
@@ -9749,8 +9745,8 @@ function openSourceDataModal(batchId) {
         if (cell instanceof Date) val = fmtDate(cell);
         else if (cell == null) val = '';
         
-        // Removed 'nowrap', added 'max-width' and 'word-wrap' to fix the squishing
-        html += `<td style="white-space: normal; min-width: 80px; max-width: 250px; word-wrap: break-word; vertical-align: top;">${escapeHtml(String(val))}</td>`;
+        // Removed max-width so columns can expand to fit their content
+        html += `<td style="white-space: nowrap; vertical-align: top;">${escapeHtml(String(val))}</td>`;
       }
       html += `</tr>`;
     }
@@ -9761,6 +9757,7 @@ function openSourceDataModal(batchId) {
   modal.classList.remove('hidden');
   document.body.style.overflow = 'hidden';
 }
+
 function closeSourceDataModal() {
   $('#sourceDataModal').classList.add('hidden');
   document.body.style.overflow = '';
