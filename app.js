@@ -1515,12 +1515,14 @@ async function handleBatchFiles(files) {
     const allBatches = [];
     const sheetsReport = [];
     for (const sheet of sheetsToProcess) {
-      // Save the actual headers (Row 0) from the Excel file
+      // 1. Save the headers BEFORE parsing (Row 0 of the sheet)
       if (sheet.rows && sheet.rows.length > 0) {
-        STATE.batchHeaders = sheet.rows[0];
+        STATE.batchHeaders = sheet.rows[0]; 
       }
       
+      // 2. Pass the File object `f` (not `f.name`) to parseBatches
       const parsed = parseBatches(sheet.rows, f); 
+      
       /* Prefer the sheet's own name; fall back to the filename. */
       const meta = parseLineMeta(sheet.name, f.name);
 
@@ -1688,8 +1690,8 @@ function parseBatches(rows, fileObj = null) {
       carroceria: String(r[c.carroceria] || '').trim(),
       mwo:        String(r[c.mwo] || '').trim(),
       _rawRow:    r, 
-      _rowIndex:  i + 1, // <-- ADD THIS (Excel row number)
-      _fileName:  fileObj ? fileObj.name : 'Unknown File',
+      _rowIndex:  i + 1, 
+      _fileName:  fileObj ? fileObj.name : 'Unknown File', // Now this will be correct
       _stage: 'unassigned',
       _warehouse: null
     });
@@ -9080,7 +9082,6 @@ function buildMergedBatches() {
         seenPlan.add(sig);
         uniquePlanRows.push(row);
         if (row._rawRow) {
-          // Push an object containing the raw row AND the metadata
           rawSourceRows.push({
             cells: row._rawRow,
             rowIndex: row._rowIndex,
@@ -9722,14 +9723,13 @@ function openSourceDataModal(batchId) {
     $('#sdSubtitle').textContent = 'No planning data found for this batch in the Excel file.';
     $('#sdRawTable').innerHTML = '';
   } else {
-    // Show the file name and Excel rows in the subtitle
     const fileInfo = rawSourceRows.map(r => `${r.fileName} (Row ${r.rowIndex})`).join(', ');
     $('#sdSubtitle').innerHTML = `Found in: <b>${escapeHtml(fileInfo)}</b>`;
 
     const cells = rawSourceRows[0].cells;
     const headers = STATE.batchHeaders || [];
     
-    let html = `<thead><tr><th style="width:60px; min-width:60px;">Excel Row</th>`;
+    let html = `<thead><tr><th style="width:60px;">Excel Row</th>`;
     for (let i = 0; i < cells.length; i++) {
       const headerName = headers[i] ? String(headers[i]) : `Col ${i + 1}`;
       html += `<th>${escapeHtml(headerName)}</th>`;
@@ -9745,8 +9745,8 @@ function openSourceDataModal(batchId) {
         if (cell instanceof Date) val = fmtDate(cell);
         else if (cell == null) val = '';
         
-        // Removed max-width so columns can expand to fit their content
-        html += `<td style="white-space: nowrap; vertical-align: top;">${escapeHtml(String(val))}</td>`;
+        // No max-width, so the text won't truncate
+        html += `<td>${escapeHtml(String(val))}</td>`;
       }
       html += `</tr>`;
     }
@@ -9757,7 +9757,6 @@ function openSourceDataModal(batchId) {
   modal.classList.remove('hidden');
   document.body.style.overflow = 'hidden';
 }
-
 function closeSourceDataModal() {
   $('#sourceDataModal').classList.add('hidden');
   document.body.style.overflow = '';
