@@ -4457,13 +4457,25 @@ function renderProductionBatchTable() {
 function getFilteredProductionVins() {
   const v = STATE.production.vinView;
   const search = (v.search || '').toLowerCase();
-  let rows = getFilteredProductionRecords();      // ← was STATE.production.records
+  
+  // 1. Get all production records
+  let rows = getFilteredProductionRecords(); 
+  
+  // 2. Filter to only show VINs belonging to batches currently visible in the tree
+  if (STATE.productionControl.visibleBatchIds && STATE.productionControl.visibleBatchIds.size > 0) {
+    rows = rows.filter(r => STATE.productionControl.visibleBatchIds.has(r.batch));
+  } else if (STATE.productionControl.visibleBatchIds && STATE.productionControl.visibleBatchIds.size === 0) {
+    rows = []; // No batches visible -> no VINs visible
+  }
 
+  // 3. Apply VIN search
   if (search) {
     rows = rows.filter(r =>
       `${r.code} ${r.batch} ${r.sequence} ${r.description} ${r.color} ${r.materialCode}`
         .toLowerCase().includes(search));
   }
+
+  // 4. Apply VIN stage filter
   switch (v.stage) {
     case 'complete':       rows = rows.filter(r => r.compoundOut); break;
     case 'notDev':         rows = rows.filter(r => !r.devanning); break;
@@ -4473,6 +4485,7 @@ function getFilteredProductionVins() {
     case 'notCompoundIn':  rows = rows.filter(r => !r.compoundIn); break;
     case 'notCompoundOut': rows = rows.filter(r => !r.compoundOut); break;
   }
+  
   return rows;
 }
 
@@ -4508,25 +4521,27 @@ function renderProductionVinTable() {
       <th>Line</th>
       <th>Batch</th>
       <th>Model / Color</th>
-      ${PROD_STAGES.map(s => `<th class="prod-time-col" title="${s.label}">${s.label}</th>`).join('')}
-      <th>Timeline</th>
+      <th>Devanning</th>
+      <th>Trim-in</th>
+      <th>Off-line</th>
+      <th>Buy-off</th>
+      <th>Compound In</th>
+      <th>Compound Out</th>
     </tr></thead>`;
 
   const body = pageRows.map(r => {
-    const line = lineOfSequence(r.sequence);
-    const timeline = PROD_STAGES.map(s =>
-      r[s.key]
-        ? `<span class="prod-dot" style="background:${s.color}" title="${s.label}: ${escapeHtml(r[s.key])}"></span>`
-        : `<span class="prod-dot empty" title="${s.label}: —"></span>`
-    ).join('');
     return `<tr>
       <td class="mono">${escapeHtml(displayVin(r))}</td>
       <td class="mono">${escapeHtml(r.sequence || '—')}</td>
-      <td>${escapeHtml(line)}</td>
+      <td>${escapeHtml(lineOfSequence(r.sequence))}</td>
       <td class="mono">${escapeHtml(r.batch || '—')}</td>
       <td>${escapeHtml(r.description || '')}${r.color ? ` — <span style="color:var(--muted)">${escapeHtml(r.color)}</span>` : ''}</td>
-      ${PROD_STAGES.map(s => `<td class="prod-time-col">${formatProdTime(r[s.key])}</td>`).join('')}
-      <td><div class="prod-timeline">${timeline}</div></td>
+      <td>${r.devanning ? formatProdTime(r.devanning) : '—'}</td>
+      <td>${r.trimIn ? formatProdTime(r.trimIn) : '—'}</td>
+      <td>${r.offLine ? formatProdTime(r.offLine) : '—'}</td>
+      <td>${r.buyOff ? formatProdTime(r.buyOff) : '—'}</td>
+      <td>${r.compoundIn ? formatProdTime(r.compoundIn) : '—'}</td>
+      <td>${r.compoundOut ? formatProdTime(r.compoundOut) : '—'}</td>
     </tr>`;
   }).join('');
 
@@ -9544,7 +9559,8 @@ function renderProductionControl() {
   }
 
   const filtered = applyPcFilter(allRows, filter, search, dateFrom, dateTo, timeField);
-
+  STATE.productionControl.visibleBatchIds = new Set(filtered.map(r => r.id));
+   
   renderPcKpi(allRows);
   renderPcTree(filtered);
   renderPcTransitPreview();
