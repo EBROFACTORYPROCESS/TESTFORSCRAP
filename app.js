@@ -9007,6 +9007,10 @@ function buildMergedBatches() {
     const color = t?.color || p?.color  || m?.color || dominantField(e?.vins, 'color') || '';
     let colorCode = p?.colorCode || m?.colorCode || dominantField(e?.vins, 'colorCode') || '';
     
+     const variance = t?.variance || m?.variance || '';
+    // Combine Model and Variance for grouping (e.g., "S400 HEV Excellence")
+    const modelGroup = variance ? `${model} ${variance}`.trim() : model;
+     
     // If colorCode is missing, try to find a match from another batch with the same Model, Color, and Variance
     // If colorCode is missing, find ANY existing batch with the exact same Colour Name
     // that already has a colorCode assigned.
@@ -9132,8 +9136,10 @@ function buildMergedBatches() {
     }
   
     rows.push({
-      id, line, model, color, colorCode,
-      variance:   t?.variance || m?.variance || '',
+      id, line, 
+      model: modelGroup, // <-- Use the combined name here
+      color, colorCode,
+      variance: variance, // Keep original variance
       cargo:      t?.cargo || '',
       containers: t?.containers || '',
       eta:        t?.eta || m?.eta || '',
