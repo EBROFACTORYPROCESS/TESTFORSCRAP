@@ -1515,7 +1515,7 @@ async function handleBatchFiles(files) {
     const allBatches = [];
     const sheetsReport = [];
     for (const sheet of sheetsToProcess) {
-      const parsed = parseBatches(sheet.rows);
+      const parsed = parseBatches(sheet.rows, f.name); 
       /* Prefer the sheet's own name; fall back to the filename. */
       const meta = parseLineMeta(sheet.name, f.name);
 
@@ -1590,7 +1590,7 @@ function parseLineMeta(...names) {
   return { line: '', planYear: '' };
 }
 
-function parseBatches(rows) {
+function parseBatches(rows, fileName = '') {
   if (!rows.length) return [];
 
   /* ============ LINE A — header normalisation ============ */
@@ -1683,6 +1683,8 @@ function parseBatches(rows) {
       carroceria: String(r[c.carroceria] || '').trim(),
       mwo:        String(r[c.mwo] || '').trim(),
       _rawRow:    r, 
+      _rowIndex:  i + 1, // <-- ADD THIS (Excel row number)
+      _fileName:  fileName, // <-- ADD THIS
       _stage: 'unassigned',
       _warehouse: null
     });
@@ -9063,17 +9065,20 @@ function buildMergedBatches() {
     /* Plan fields, with manual / edited overlay */
     /* Handle multiple planning rows for the same batch */
     const planRows = STATE.batches.filter(b => b.batch === id);
-    // Deduplicate planRows by a unique signature (batch + dates + qty) just in case
     const uniquePlanRows = [];
     const rawSourceRows = []; 
     const seenPlan = new Set();
+     
     for (const row of planRows) {
       const sig = `${row.batch}|${row.trimIn}|${row.decanting}|${row.qty}`;
       if (!seenPlan.has(sig)) {
         seenPlan.add(sig);
         uniquePlanRows.push(row);
         // Ensure we actually push the raw data
-        if (row._rawRow) rawSourceRows.push(row._rawRow); 
+        if (row._rawRow) rawSourceRows.push(            
+            cells: row._rawRow,
+            rowIndex: row._rowIndex,
+            fileName: row._fileName); 
       }
     }
     
@@ -9490,8 +9495,7 @@ function renderPcTree(rows) {
             <td>${r.eta ? fmtDate(new Date(r.eta + 'T00:00:00')) : '—'}</td>
             <td>${r.planDevanning ? fmtDate(new Date(r.planDevanning + 'T00:00:00')) : '—'}</td>
             <td>${r.planTrimIn    ? fmtDate(new Date(r.planTrimIn    + 'T00:00:00')) : '—'}</td>
-                        <td class="num" style="cursor:pointer; text-decoration: underline dotted;" ondblclick="openSourceDataModal('${escapeHtml(r.id)}')">${fmt(Number(r.planQty) || 0)}</td>
-            <td class="num">${fmt(r.actualVins)}</td>
+            <td class="num" style="cursor:pointer; text-decoration: underline dotted;" title="Double-click to view source Excel rows" ondblclick="openSourceDataModal('${escapeHtml(r.id)}')">${fmt(Number(r.planQty) || 0)}</td>            <td class="num">${fmt(r.actualVins)}</td>
             <td>${actualTrimCell}</td>
             <td class="num">${offlineCell}</td>
             <td class="num">${buyOffCell}</td>
@@ -9701,35 +9705,39 @@ function openSourceDataModal(batchId) {
   const targetRow = rows.find(r => r.id === batchId);
   if (!targetRow) return;
 
-  const rawRows = targetRow.rawSourceRows || [];
+  const rawSourceRows = targetRow.rawSourceRows || [];
   const modal = $('#sourceDataModal');
   
   $('#sdTitle').textContent = `Source Data — Batch ${batchId}`;
   
-  if (!rawRows.length) {
+  if (!rawSourceRows.length) {
     $('#sdSubtitle').textContent = 'No planning data found for this batch in the Excel file.';
     $('#sdRawTable').innerHTML = '';
   } else {
-    $('#sdSubtitle').textContent = `Found ${rawRows.length} row(s) in the Planning file for this batch.`;
+    // Generate a summary of where to find this data
+    const fileInfo = rawSourceRows.map(r => `${r.fileName} (Row ${r.rowIndex})`).join(', ');
+    $('#sdSubtitle').innerHTML = `Found in: <b>${escapeHtml(fileInfo)}</b>`;
+
+    const cells = rawSourceRows[0].cells;
     
-    // Generate headers based on column count
-    const colCount = rawRows[0].length;
-    let headerHtml = '<tr>';
-    for (let i = 0; i < colCount; i++) {
-      headerHtml += `<th>Col ${i + 1}</th>`; // Generic fallback
+    let html = `<thead><tr><th>Excel Row</th>`;
+    for (let i = 0; i < cells.length; i++) {
+      html += `<th>Col ${i + 1}</th>`;
     }
-    headerHtml += '</tr>';
-    
-    let html = `<thead>${headerHtml}</thead><tbody>`;
-    for (const row of rawRows) {
+    html += `</tr></thead><tbody>`;
+
+    for (const r of rawSourceRows) {
       html += `<tr>`;
-      for (const cell of row) {
+      // Add the row index as the first column
+      html += `<td class="mono" style="font-weight:600; background:#f8fafc;">${r.rowIndex}</td>`;
+      
+      for (const cell of r.cells) {
         let val = cell;
         if (cell instanceof Date) val = fmtDate(cell);
         else if (cell == null) val = '';
         
-        // Highlight the specific cell if it's an edited quantity
-        html += `<td style="white-space:nowrap">${escapeHtml(String(val))}</td>`;
+        // Remove white-space:nowrap so text wraps, and allow max width
+        html += `<td style="white-space: normal; min-width: 60px; max-width: 250px; word-wrap: break-word;">${escapeHtml(String(val))}</td>`;
       }
       html += `</tr>`;
     }
