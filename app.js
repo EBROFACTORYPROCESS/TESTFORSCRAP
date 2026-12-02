@@ -9717,13 +9717,14 @@ function openSourceDataModal(batchId) {
     $('#sdSubtitle').textContent = 'No planning data found for this batch in the Excel file.';
     $('#sdRawTable').innerHTML = '';
   } else {
-    // Generate a summary of where to find this data
+    // Show the file name and Excel rows in the subtitle
     const fileInfo = rawSourceRows.map(r => `${r.fileName} (Row ${r.rowIndex})`).join(', ');
     $('#sdSubtitle').innerHTML = `Found in: <b>${escapeHtml(fileInfo)}</b>`;
 
     const cells = rawSourceRows[0].cells;
     
-    let html = `<thead><tr><th>Excel Row</th>`;
+    // We don't have the header row stored in rawSourceRows, but we can use generic Col 1, Col 2...
+    let html = `<thead><tr><th style="width:60px">Excel Row</th>`;
     for (let i = 0; i < cells.length; i++) {
       html += `<th>Col ${i + 1}</th>`;
     }
@@ -9731,16 +9732,16 @@ function openSourceDataModal(batchId) {
 
     for (const r of rawSourceRows) {
       html += `<tr>`;
-      // Add the row index as the first column
-      html += `<td class="mono" style="font-weight:600; background:#f8fafc;">${r.rowIndex}</td>`;
+      // Highlight the Excel row number
+      html += `<td class="mono" style="font-weight:600; background:#f8fafc; text-align:center;">${r.rowIndex}</td>`;
       
       for (const cell of r.cells) {
         let val = cell;
         if (cell instanceof Date) val = fmtDate(cell);
         else if (cell == null) val = '';
         
-        // Remove white-space:nowrap so text wraps, and allow max width
-        html += `<td style="white-space: normal; min-width: 60px; max-width: 250px; word-wrap: break-word;">${escapeHtml(String(val))}</td>`;
+        // Removed 'nowrap', added 'max-width' and 'word-wrap' to fix the squishing
+        html += `<td style="white-space: normal; min-width: 80px; max-width: 200px; word-wrap: break-word; vertical-align: top;">${escapeHtml(String(val))}</td>`;
       }
       html += `</tr>`;
     }
