@@ -2168,55 +2168,46 @@ details.prod-line-group:not([open]) > .prod-line-header::before {
 .pc-state.produced  { background: #ccfbf1; color: #115e59; } /* Teal */
 .pc-state.delivered { background: #e0e7ff; color: #3730a3; } /* Indigo */
 /* Source Data Modal Table */
-#sdRawTable {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
-#sdRawTable th {
-  background: #f8fafc;
-  padding: 8px;
-  text-align: left;
-  border-bottom: 2px solid #e2e8f0;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-#sdRawTable td {
-  padding: 8px;
-  border-bottom: 1px solid #e2e8f0;
-  vertical-align: top;
-  line-height: 1.4;
-}
 /* Source Data Modal Table */
 #sdRawTable {
-  width: 100%;
+  width: max-content; /* Allows the table to expand beyond 100% to fit all columns */
+  min-width: 100%;
   border-collapse: collapse;
   font-size: 12px;
 }
 #sdRawTable th {
   background: #f8fafc;
-  padding: 8px;
+  padding: 10px 12px;
   text-align: left;
   border-bottom: 2px solid #e2e8f0;
+  border-right: 1px solid #f1f5f9;
   position: sticky;
   top: 0;
   z-index: 10;
-  white-space: nowrap; /* Prevents header text from wrapping */
+  white-space: nowrap; /* Headers should never wrap */
+  font-weight: 600;
+  color: #334155;
 }
 #sdRawTable th:first-child {
   width: 60px;
   min-width: 60px;
   text-align: center;
+  left: 0;
+  z-index: 11;
 }
 #sdRawTable td {
-  padding: 8px;
+  padding: 10px 12px;
   border-bottom: 1px solid #e2e8f0;
+  border-right: 1px solid #f1f5f9;
   vertical-align: top;
   line-height: 1.4;
+  white-space: nowrap; /* Forces cells to expand sideways instead of wrapping */
 }
 #sdRawTable td:first-child {
   text-align: center;
   font-weight: 600;
   background: #f8fafc;
+  position: sticky;
+  left: 0;
+  z-index: 9;
 }
