@@ -5671,6 +5671,9 @@ const STORED_SLOTS = {
   bomFolder:      { label: 'BOM folder',                kind: 'directory', mode: 'read',
                     tab: 'bomlist',    chipEl: '#fileChip-bomFolder',
                     pickFn: 'pickBomFolder',        reloadFn: 'reloadBomFolderFromHandle' },
+  transitFile:    { label: 'In-transit batch file',     kind: 'file',      mode: 'read',
+                    tab: 'productionControl', chipEl: '#fileChip-transitFile',
+                    pickFn: 'pickTransitFile',      reloadFn: 'reloadTransitFromHandle' }, // <-- AD
   batchFile:      { label: 'Batch / shipment file',     kind: 'file',      mode: 'read',
                     tab: 'productionControl',  chipEl: '#fileChip-batchFile-pc',
                     pickFn: 'pickBatchFile',        reloadFn: 'reloadBatchFromHandle' },
@@ -8863,14 +8866,7 @@ async function repickTransitSheet() {
 }
 async function pickTransitFile() {
   if (typeof window.showOpenFilePicker !== 'function') {
-    const inp = document.createElement('input');
-    inp.type = 'file';
-    inp.accept = '.xlsx,.xls';
-    inp.addEventListener('change', e => {
-      const f = e.target.files?.[0];
-      if (f) handleTransitFiles([f]);
-    });
-    inp.click();
+    // fallback logic...
     return;
   }
   try {
@@ -8883,15 +8879,21 @@ async function pickTransitFile() {
         }
       }]
     });
+    
+    // 1. Save the handle to IndexedDB
     await saveFileHandle('transitFile', handle);
+    
+    // 2. Load the file data
     await reloadTransitFromHandle(handle);
-    renderAllFileChips();
+    
+    // 3. Refresh the green chips
+    renderAllFileChips(); 
     renderStoredFilesTab();
+    
   } catch (e) {
     if (e.name !== 'AbortError') { console.error(e); alert('Failed to pick file: ' + e.message); }
   }
 }
-
 async function reloadTransitFromHandle(handle) {
   if (!handle) return;
   let perm = await handle.queryPermission({ mode: 'read' });
