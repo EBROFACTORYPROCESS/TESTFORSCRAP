@@ -9044,21 +9044,16 @@ function buildMergedBatches() {
     const p  = planMap.get(id);
     const e  = execMap.get(id);
     const m  = manualMap[id];
-    const pe = STATE.productionControl.planEdits[id] || {};
-
+    
     /* Resolve group fields — first non-empty wins */
     const line  = t?.line  || p?._line  || m?.line  || dominantLine(e) || '';
     const model = t?.model || p?.model  || m?.model || dominantField(e?.vins, 'description') || '';
     const color = t?.color || p?.color  || m?.color || dominantField(e?.vins, 'color') || '';
     let colorCode = p?.colorCode || m?.colorCode || dominantField(e?.vins, 'colorCode') || '';
     
-     const variance = t?.variance || m?.variance || '';
-    // Combine Model and Variance for grouping (e.g., "S400 HEV Excellence")
+    const variance = t?.variance || m?.variance || '';
     const modelGroup = variance ? `${model} ${variance}`.trim() : model;
      
-    // If colorCode is missing, try to find a match from another batch with the same Model, Color, and Variance
-    // If colorCode is missing, find ANY existing batch with the exact same Colour Name
-    // that already has a colorCode assigned.
     if (!colorCode) {
       const matchingBatch = STATE.batches.find(b => 
         (b.color || '').trim().toLowerCase() === color.trim().toLowerCase() &&
@@ -9067,18 +9062,13 @@ function buildMergedBatches() {
       if (matchingBatch) {
         colorCode = matchingBatch.colorCode;
       } else {
-        // Fallback: Check execution VINs in case the plan file is missing it
         const execColorCode = dominantField(e?.vins, 'colorCode');
         if (execColorCode) colorCode = execColorCode;
       }
     }
 
-    /* Plan fields, with manual / edited overlay */
-    /* Handle multiple planning rows for the same batch */
-    // 1. Get original rows
+    /* Plan fields calculation */
     const planRows = STATE.batches.filter(b => b.batch === id);
-    
-    // 2. Calculate base totals
     let basePlanDevanning = null;
     let basePlanTrimIn = null;
     let basePlanQty = 0;
@@ -9091,14 +9081,15 @@ function buildMergedBatches() {
       });
     }
 
-    // 3. Apply Edits (from the Plan View Modal)
+    // Apply Edits (from the Plan View Modal)
     const edits = STATE.productionControl.planEdits[id] || {};
     Object.keys(edits).forEach(idx => {
       const original = planRows[parseInt(idx)];
       const edit = edits[idx];
       
-      // Subtract original, add edited
-      basePlanQty -= (Number(original.qty) || 0);
+      if (original) {
+        basePlanQty -= (Number(original.qty) || 0);
+      }
       basePlanQty += (Number(edit.qty) || 0);
       
       if (edit.devanning) {
@@ -9106,56 +9097,36 @@ function buildMergedBatches() {
         if (!basePlanDevanning || d < basePlanDevanning) basePlanDevanning = d;
       }
       if (edit.trimIn) {
-        const t = new Date(edit.trimIn);
-        if (!basePlanTrimIn || t < basePlanTrimIn) basePlanTrimIn = t;
+        const t_date = new Date(edit.trimIn);
+        if (!basePlanTrimIn || t_date < basePlanTrimIn) basePlanTrimIn = t_date;
       }
     });
 
-    // 4. Apply Manual Entries
+    // Apply Manual Entries
     const manual = STATE.productionControl.manualEntries[id] || [];
-    manual.forEach(m => {
-      basePlanQty += (Number(m.qty) || 0);
-      if (m.devanning) {
-        const d = new Date(m.devanning);
+    manual.forEach(me => {
+      basePlanQty += (Number(me.qty) || 0);
+      if (me.devanning) {
+        const d = new Date(me.devanning);
         if (!basePlanDevanning || d < basePlanDevanning) basePlanDevanning = d;
       }
-      if (m.trimIn) {
-        const t = new Date(m.trimIn);
-        if (!basePlanTrimIn || t < basePlanTrimIn) basePlanTrimIn = t;
+      if (me.trimIn) {
+        const t_date = new Date(me.trimIn);
+        if (!basePlanTrimIn || t_date < basePlanTrimIn) basePlanTrimIn = t_date;
       }
     });
 
-    // 5. Legacy manual fallback (if any exist from old logic)
+    // Legacy manual fallback
     if (planRows.length === 0 && STATE.productionControl.manualRows[id]) {
-      const m = STATE.productionControl.manualRows[id];
-      basePlanDevanning = m.planDevanning ? new Date(m.planDevanning) : null;
-      basePlanTrimIn    = m.planTrimIn ? new Date(m.planTrimIn) : null;
-      basePlanQty       = m.planQty || 0;
-    }
-    let basePlanDevanning = null;
-    let basePlanTrimIn    = null;
-    let basePlanQty       = 0;
-
-  if (uniquePlanRows.length > 0) {
-      // Sum quantities
-      basePlanQty = uniquePlanRows.reduce((sum, row) => sum + (Number(row.qty) || 0), 0);
-      
-      // Find earliest dates
-      const validDevs = uniquePlanRows.map(r => r.decanting).filter(Boolean);
-      if (validDevs.length) basePlanDevanning = new Date(Math.min(...validDevs.map(d => d.getTime())));
-      
-      const validTrims = uniquePlanRows.map(r => r.trimIn).filter(Boolean);
-      if (validTrims.length) basePlanTrimIn = new Date(Math.min(...validTrims.map(d => d.getTime())));
-    } else if (m) {
-      // Fallback to manual row
-      basePlanDevanning = m.planDevanning ? new Date(m.planDevanning) : null;
-      basePlanTrimIn    = m.planTrimIn ? new Date(m.planTrimIn) : null;
-      basePlanQty       = m.planQty || 0;
+      const mg = STATE.productionControl.manualRows[id];
+      basePlanDevanning = mg.planDevanning ? new Date(mg.planDevanning) : null;
+      basePlanTrimIn    = mg.planTrimIn ? new Date(mg.planTrimIn) : null;
+      basePlanQty       = mg.planQty || 0;
     }
 
-    const planDevanning = pe.devanning ?? (basePlanDevanning ? isoDate(new Date(basePlanDevanning)) : '');
-    const planTrimIn    = pe.trimIn    ?? (basePlanTrimIn    ? isoDate(new Date(basePlanTrimIn))    : '');
-    const planQty       = pe.qty       ?? basePlanQty;
+    const planDevanning = basePlanDevanning ? isoDate(new Date(basePlanDevanning)) : '';
+    const planTrimIn    = basePlanTrimIn    ? isoDate(new Date(basePlanTrimIn))    : '';
+    const planQty       = basePlanQty;
 
     /* Execution metrics */
     const actualVins = e ? e.vins.length : 0;
@@ -9163,7 +9134,6 @@ function buildMergedBatches() {
     let countBuyOff = 0;
     let countCompoundOut = 0;
     
-    // Track the earliest actual date for every milestone
     const milestones = {
       actualDevanning: null,
       actualTrimIn: null,
@@ -9191,18 +9161,17 @@ function buildMergedBatches() {
         checkDate('actualCompoundOut', v.compoundOut);
       }
     }
-       /* State */
+
+    /* State */
     let state, stateLabel, stateClass;
     
-    // Helper function to check if a milestone is fully reached
     const isFullyReached = (count) => {
       if (actualVins === 0) return false;
-      if (planQty === 0) return count > 0; // If no plan, any progress counts
+      if (planQty === 0) return count > 0;
       return count >= planQty;
     };
 
     if (actualVins > 0) {
-      // Execution has started. Check progress from latest to earliest.
       if (isFullyReached(countCompoundOut)) {
         state = 'complete'; stateLabel = 'COMPLETE'; stateClass = 'complete';
       } else if (isFullyReached(countBuyOff)) {
@@ -9227,9 +9196,9 @@ function buildMergedBatches() {
   
     rows.push({
       id, line, 
-      model: modelGroup, // <-- Use the combined name here
+      model: modelGroup,
       color, colorCode,
-      variance: variance, // Keep original variance
+      variance: variance,
       cargo:      t?.cargo || '',
       containers: t?.containers || '',
       eta:        t?.eta || m?.eta || '',
@@ -9246,14 +9215,13 @@ function buildMergedBatches() {
       actualTrimEarliest: milestones.actualTrimIn,
       milestones,
       isManual: !!m,
-      editedDevanning: pe.devanning != null,
-      editedTrimIn:    pe.trimIn    != null,
-      editedQty:       pe.qty       != null,
-      hasPlan:  !!(p || m),
+      editedDevanning: false, // These are now calculated dynamically above
+      editedTrimIn:    false,
+      editedQty:       false,
+      hasPlan:  !!(p || m || basePlanQty > 0),
       hasExec:  !!e,
       hasTransit: !!t,
-      state, stateLabel, stateClass,
-      rawSourceRows 
+      state, stateLabel, stateClass
     });
   }
   return rows;
