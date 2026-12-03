@@ -29,6 +29,15 @@ const STATE = {
     vinView:   { page: 1, pageSize: 100, search: '', stage: 'all' }
   }
 };
+// Force initialization of productionControl to prevent undefined errors on boot
+if (!STATE.productionControl) STATE.productionControl = {};
+if (!STATE.productionControl.transit) STATE.productionControl.transit = { records: [], sheets: [], lastFile: null, fileName: '', loaded: false };
+if (!STATE.productionControl.planEdits) STATE.productionControl.planEdits = {};
+if (!STATE.productionControl.manualEntries) STATE.productionControl.manualEntries = {};
+if (!STATE.productionControl.deletedBatches) STATE.productionControl.deletedBatches = new Set();
+if (!STATE.productionControl.manualRows) STATE.productionControl.manualRows = {};
+if (!STATE.productionControl.view) STATE.productionControl.view = { search: '', filter: 'all', collapsed: { lines: new Set(), models: new Set(), colors: new Set() } };
+if (!STATE.productionControl.daily) STATE.productionControl.daily = { period: 'all', line: '' };
 
 const $  = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
@@ -8690,16 +8699,6 @@ async function reloadScrapImageFolderFromHandle(handle) {
    PRODUCTION CONTROL — Phase 2A: transit file
    ========================================================= */
 
-if (!STATE.productionControl) {
-  STATE.productionControl = {};
-}
-STATE.productionControl.transit = STATE.productionControl.transit || { records: [], sheets: [], lastFile: null, fileName: '', loaded: false };
-STATE.productionControl.planEdits = STATE.productionControl.planEdits || {};
-STATE.productionControl.manualEntries = STATE.productionControl.manualEntries || {};
-STATE.productionControl.deletedBatches = STATE.productionControl.deletedBatches || new Set();
-STATE.productionControl.view = STATE.productionControl.view || { search: '', filter: 'all', collapsed: { lines: new Set(), models: new Set(), colors: new Set() } };
-STATE.productionControl.daily = STATE.productionControl.daily || { period: 'all', line: '' };
-
 function isProductionBatch(id) {
   const s = String(id || '').trim().toUpperCase();
   return /-(ST|DT|CT)[\dA-Z]/i.test(s);
@@ -9021,7 +9020,7 @@ function buildMergedBatches() {
     execMap.set(id, pb);
   }
 
-  const manualMap = STATE.productionControl.manualRows || {};
+  const manualMap = (STATE.productionControl && STATE.productionControl.manualRows) || {};
 
   const ids = new Set([
     ...transitMap.keys(),
@@ -9074,8 +9073,7 @@ function buildMergedBatches() {
     }
 
     // Apply Edits (from the Plan View Modal)
-    const edits = (STATE.productionControl.planEdits && STATE.productionControl.planEdits[id]) || {};
-    Object.keys(edits).forEach(idx => {
+      const edits = (STATE.productionControl && STATE.productionControl.planEdits && STATE.productionControl.planEdits[id]) || {};    Object.keys(edits).forEach(idx => {
       const original = planRows[parseInt(idx)];
       const edit = edits[idx];
       
@@ -9095,8 +9093,7 @@ function buildMergedBatches() {
     });
 
     // Apply Manual Entries
-    const manual = (STATE.productionControl.manualEntries && STATE.productionControl.manualEntries[id]) || [];
-
+const manual = (STATE.productionControl && STATE.productionControl.manualEntries && STATE.productionControl.manualEntries[id]) || [];
     manual.forEach(me => {
       basePlanQty += (Number(me.qty) || 0);
       if (me.devanning) {
