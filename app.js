@@ -8690,24 +8690,15 @@ async function reloadScrapImageFolderFromHandle(handle) {
    PRODUCTION CONTROL — Phase 2A: transit file
    ========================================================= */
 
-STATE.productionControl = {
-  transit: {
-    records: [],
-    sheets: [],
-    lastFile: null,
-    fileName: '',
-    loaded: false
-  },
-  planEdits: {},         // <-- Ensure this is here
-  manualEntries: {},     // <-- Ensure this is here
-  deletedBatches: new Set(), // <-- Ensure this is here
-  view: {
-    search: '',
-    filter: 'all',
-    collapsed: { lines: new Set(), models: new Set(), colors: new Set() }
-  },
-  daily: { period: 'all', line: '' }
-};
+if (!STATE.productionControl) {
+  STATE.productionControl = {};
+}
+STATE.productionControl.transit = STATE.productionControl.transit || { records: [], sheets: [], lastFile: null, fileName: '', loaded: false };
+STATE.productionControl.planEdits = STATE.productionControl.planEdits || {};
+STATE.productionControl.manualEntries = STATE.productionControl.manualEntries || {};
+STATE.productionControl.deletedBatches = STATE.productionControl.deletedBatches || new Set();
+STATE.productionControl.view = STATE.productionControl.view || { search: '', filter: 'all', collapsed: { lines: new Set(), models: new Set(), colors: new Set() } };
+STATE.productionControl.daily = STATE.productionControl.daily || { period: 'all', line: '' };
 
 function isProductionBatch(id) {
   const s = String(id || '').trim().toUpperCase();
