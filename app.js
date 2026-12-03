@@ -9075,26 +9075,63 @@ function buildMergedBatches() {
 
     /* Plan fields, with manual / edited overlay */
     /* Handle multiple planning rows for the same batch */
+    // 1. Get original rows
     const planRows = STATE.batches.filter(b => b.batch === id);
-    const uniquePlanRows = [];
-    const rawSourceRows = []; 
-    const seenPlan = new Set();
     
-    for (const row of planRows) {
-      const sig = `${row.batch}|${row.trimIn}|${row.decanting}|${row.qty}`;
-      if (!seenPlan.has(sig)) {
-        seenPlan.add(sig);
-        uniquePlanRows.push(row);
-        if (row._rawRow) {
-          rawSourceRows.push({
-            cells: row._rawRow,
-            rowIndex: row._rowIndex,
-            fileName: row._fileName
-          });
-        }
-      }
+    // 2. Calculate base totals
+    let basePlanDevanning = null;
+    let basePlanTrimIn = null;
+    let basePlanQty = 0;
+
+    if (planRows.length > 0) {
+      planRows.forEach((r, i) => {
+        basePlanQty += (Number(r.qty) || 0);
+        if (r.decanting && (!basePlanDevanning || r.decanting < basePlanDevanning)) basePlanDevanning = r.decanting;
+        if (r.trimIn && (!basePlanTrimIn || r.trimIn < basePlanTrimIn)) basePlanTrimIn = r.trimIn;
+      });
     }
-    
+
+    // 3. Apply Edits (from the Plan View Modal)
+    const edits = STATE.productionControl.planEdits[id] || {};
+    Object.keys(edits).forEach(idx => {
+      const original = planRows[parseInt(idx)];
+      const edit = edits[idx];
+      
+      // Subtract original, add edited
+      basePlanQty -= (Number(original.qty) || 0);
+      basePlanQty += (Number(edit.qty) || 0);
+      
+      if (edit.devanning) {
+        const d = new Date(edit.devanning);
+        if (!basePlanDevanning || d < basePlanDevanning) basePlanDevanning = d;
+      }
+      if (edit.trimIn) {
+        const t = new Date(edit.trimIn);
+        if (!basePlanTrimIn || t < basePlanTrimIn) basePlanTrimIn = t;
+      }
+    });
+
+    // 4. Apply Manual Entries
+    const manual = STATE.productionControl.manualEntries[id] || [];
+    manual.forEach(m => {
+      basePlanQty += (Number(m.qty) || 0);
+      if (m.devanning) {
+        const d = new Date(m.devanning);
+        if (!basePlanDevanning || d < basePlanDevanning) basePlanDevanning = d;
+      }
+      if (m.trimIn) {
+        const t = new Date(m.trimIn);
+        if (!basePlanTrimIn || t < basePlanTrimIn) basePlanTrimIn = t;
+      }
+    });
+
+    // 5. Legacy manual fallback (if any exist from old logic)
+    if (planRows.length === 0 && STATE.productionControl.manualRows[id]) {
+      const m = STATE.productionControl.manualRows[id];
+      basePlanDevanning = m.planDevanning ? new Date(m.planDevanning) : null;
+      basePlanTrimIn    = m.planTrimIn ? new Date(m.planTrimIn) : null;
+      basePlanQty       = m.planQty || 0;
+    }
     let basePlanDevanning = null;
     let basePlanTrimIn    = null;
     let basePlanQty       = 0;
@@ -9508,7 +9545,7 @@ function renderPcTree(rows) {
             <td>${r.eta ? fmtDate(new Date(r.eta + 'T00:00:00')) : '—'}</td>
             <td>${r.planDevanning ? fmtDate(new Date(r.planDevanning + 'T00:00:00')) : '—'}</td>
             <td>${r.planTrimIn    ? fmtDate(new Date(r.planTrimIn    + 'T00:00:00')) : '—'}</td>
-            <td class="num" style="cursor:pointer; text-decoration: underline dotted;" title="Double-click to view source Excel rows" ondblclick="openSourceDataModal('${escapeHtml(r.id)}')">${fmt(Number(r.planQty) || 0)}</td>            <td class="num">${fmt(r.actualVins)}</td>
+            <td class="num" style="cursor:pointer; text-decoration: underline dotted; color:var(--brand);" title="Double-click to edit plan" ondblclick="openPlanViewModal('${escapeHtml(r.id)}')">${fmt(Number(r.planQty) || 0)}</td>
             <td>${actualTrimCell}</td>
             <td class="num">${offlineCell}</td>
             <td class="num">${buyOffCell}</td>
@@ -9709,6 +9746,7 @@ const _origBindPC = bindProductionControl;
 bindProductionControl = function() {
   _origBindPC.apply(this, arguments);
   bindPcFilters();
+  bindPlanViewModal();
 };
 /* =========================================================
    SOURCE DATA MODAL
@@ -9880,5 +9918,205 @@ function renderPcLineDaily() {
   ctx.fillStyle = '#059669';
   ctx.fillText('■ Actual Offline', padLeft + 110, cssH - 10);
 }
+/* =========================================================
+   PLAN VIEW MODAL (EDIT / DISPLAY)
+   ========================================================= */
+let _pvCurrentBatchId = null;
+let _pvIsEditMode = false;
+let _pvStagedRows = []; // Holds the temporary editable rows while modal is open
 
+function openPlanViewModal(batchId) {
+  _pvCurrentBatchId = batchId;
+  _pvIsEditMode = false;
+
+  const rows = buildMergedBatches();
+  const target = rows.find(r => r.id === batchId);
+  if (!target) return;
+
+  // 1. Build Header Info
+  $('#pvTitle').textContent = `Plan Entries — ${batchId}`;
+  const etafmt = target.eta ? fmtDate(new Date(target.eta + 'T00:00:00')) : '—';
+  $('#pvSubtitle').innerHTML = `
+    <span><b>Line:</b> ${escapeHtml(target.line || '—')}</span>
+    <span><b>Model:</b> ${escapeHtml(target.model || '—')}</span>
+    <span><b>Colour:</b> ${escapeHtml(target.color || '—')}</span>
+    <span style="background:#eff6ff; padding:2px 8px; border-radius:4px; color:var(--brand); font-weight:600;"><b>ETA:</b> ${etafmt}</span>
+  `;
+
+  // 2. Load Staged Rows (Merge original + manual + edits)
+  loadStagedRows(batchId);
+
+  // 3. Render
+  renderPlanViewTable();
+
+  // 4. Reset Buttons
+  $('#pvToggleMode').textContent = '✎ Edit';
+  $('#pvAddEntry').classList.add('hidden');
+  $('#pvActionHeader').classList.add('hidden');
+  $('#planViewModal').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closePlanViewModal() {
+  if (_pvIsEditMode) {
+    // If closing while in edit mode, save the changes to staging
+    applyStagedRows();
+  }
+  $('#planViewModal').classList.add('hidden');
+  document.body.style.overflow = '';
+  _pvCurrentBatchId = null;
+}
+
+function loadStagedRows(batchId) {
+  // Start with original rows from the planning file
+  const originalRows = STATE.batches.filter(b => b.batch === batchId);
+  
+  // Check if we already made edits for this batch in the session
+  const edits = STATE.productionControl.planEdits[batchId] || {};
+  
+  _pvStagedRows = originalRows.map((r, i) => {
+    const edit = edits[i] || {};
+    return {
+      entryIdx: i,
+      qty: edit.qty !== undefined ? edit.qty : r.qty,
+      devanning: edit.devanning !== undefined ? edit.devanning : (r.decanting ? isoDate(r.decanting) : ''),
+      trimIn: edit.trimIn !== undefined ? edit.trimIn : (r.trimIn ? isoDate(r.trimIn) : ''),
+      isNew: false,
+      isDeleted: false
+    };
+  });
+
+  // Append new manual entries if any
+  const manual = STATE.productionControl.manualEntries[batchId] || [];
+  manual.forEach((m, i) => {
+    _pvStagedRows.push({
+      entryIdx: originalRows.length + i,
+      qty: m.qty,
+      devanning: m.devanning || '',
+      trimIn: m.trimIn || '',
+      isNew: true,
+      isDeleted: false
+    });
+  });
+}
+
+function renderPlanViewTable() {
+  const tbody = $('#pvTableBody');
+  
+  // Filter out deleted rows for the display
+  const visibleRows = _pvStagedRows.filter(r => !r.isDeleted);
+  
+  if (visibleRows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--muted)">No planning entries yet. Click "+ Add New Entry" to create one.</td></tr>`;
+    return;
+  }
+
+  let html = '';
+  visibleRows.forEach((r, i) => {
+    if (_pvIsEditMode) {
+      html += `<tr>
+        <td style="text-align:center; font-weight:600;">${i + 1}</td>
+        <td><input type="number" class="pv-input" value="${r.qty || ''}" onchange="_updateStagedRow(${r.entryIdx}, 'qty', this.value)" placeholder="0" /></td>
+        <td><input type="date" class="pv-input" value="${r.devanning || ''}" onchange="_updateStagedRow(${r.entryIdx}, 'devanning', this.value)" /></td>
+        <td><input type="date" class="pv-input" value="${r.trimIn || ''}" onchange="_updateStagedRow(${r.entryIdx}, 'trimIn', this.value)" /></td>
+        <td style="text-align:center;">
+          <button class="pv-delete-btn" onclick="_deleteStagedRow(${r.entryIdx})">✕ Delete</button>
+        </td>
+      </tr>`;
+    } else {
+      html += `<tr>
+        <td style="text-align:center; font-weight:600;">${i + 1}</td>
+        <td class="num">${fmt(r.qty)}</td>
+        <td>${r.devanning ? fmtDate(new Date(r.devanning + 'T00:00:00')) : '—'}</td>
+        <td>${r.trimIn ? fmtDate(new Date(r.trimIn + 'T00:00:00')) : '—'}</td>
+        <td class="hidden"></td>
+      </tr>`;
+    }
+  });
+  
+  tbody.innerHTML = html;
+}
+
+function togglePlanViewMode() {
+  _pvIsEditMode = !_pvIsEditMode;
+  
+  if (_pvIsEditMode) {
+    // Switch to Edit Mode
+    $('#pvToggleMode').textContent = '◀ Back to Display';
+    $('#pvAddEntry').classList.remove('hidden');
+    $('#pvActionHeader').classList.remove('hidden');
+  } else {
+    // Switch to Display Mode
+    $('#pvToggleMode').textContent = '✎ Edit';
+    $('#pvAddEntry').classList.add('hidden');
+    $('#pvActionHeader').classList.add('hidden');
+    applyStagedRows(); // Save changes to staging
+  }
+  
+  renderPlanViewTable();
+}
+
+function _updateStagedRow(entryIdx, field, value) {
+  const row = _pvStagedRows.find(r => r.entryIdx === entryIdx);
+  if (row) row[field] = value;
+}
+
+function _deleteStagedRow(entryIdx) {
+  if (!confirm('Are you sure you want to delete this planning entry?')) return;
+  const row = _pvStagedRows.find(r => r.entryIdx === entryIdx);
+  if (row) row.isDeleted = true;
+  renderPlanViewTable();
+}
+
+function addNewPlanEntry() {
+  const nextIdx = _pvStagedRows.length > 0 ? Math.max(..._pvStagedRows.map(r => r.entryIdx)) + 1 : 0;
+  _pvStagedRows.push({
+    entryIdx: nextIdx,
+    qty: '',
+    devanning: '',
+    trimIn: '',
+    isNew: true,
+    isDeleted: false
+  });
+  renderPlanViewTable();
+}
+
+function applyStagedRows() {
+  const batchId = _pvCurrentBatchId;
+  if (!batchId) return;
+
+  // Reset staging for this batch
+  STATE.productionControl.planEdits[batchId] = {};
+  STATE.productionControl.manualEntries[batchId] = [];
+
+  _pvStagedRows.forEach(r => {
+    if (r.isDeleted) return;
+    
+    if (r.isNew) {
+      // Add to manual entries
+      STATE.productionControl.manualEntries[batchId].push({
+        qty: Number(r.qty) || 0,
+        devanning: r.devanning,
+        trimIn: r.trimIn
+      });
+    } else {
+      // Add to edits
+      STATE.productionControl.planEdits[batchId][r.entryIdx] = {
+        qty: Number(r.qty) || 0,
+        devanning: r.devanning,
+        trimIn: r.trimIn
+      };
+    }
+  });
+
+  // Update the main table immediately to reflect new totals
+  pcUpdateEditCount();
+  renderProductionControl();
+}
+
+// Add these bindings to bindPcFilters()
+function bindPlanViewModal() {
+  $('#pvToggleMode')?.addEventListener('click', togglePlanViewMode);
+  $('#pvAddEntry')?.addEventListener('click', addNewPlanEntry);
+}
 window.MRP = STATE;
