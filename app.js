@@ -8698,8 +8698,9 @@ STATE.productionControl = {
     fileName: '',
     loaded: false
   },
-  planEdits: {},
-  manualRows: {},
+  planEdits: {},         // <-- Ensure this is here
+  manualEntries: {},     // <-- Ensure this is here
+  deletedBatches: new Set(), // <-- Ensure this is here
   view: {
     search: '',
     filter: 'all',
@@ -9082,7 +9083,7 @@ function buildMergedBatches() {
     }
 
     // Apply Edits (from the Plan View Modal)
-    const edits = STATE.productionControl.planEdits[id] || {};
+    const edits = (STATE.productionControl.planEdits && STATE.productionControl.planEdits[id]) || {};
     Object.keys(edits).forEach(idx => {
       const original = planRows[parseInt(idx)];
       const edit = edits[idx];
@@ -9103,7 +9104,8 @@ function buildMergedBatches() {
     });
 
     // Apply Manual Entries
-    const manual = STATE.productionControl.manualEntries[id] || [];
+    const manual = (STATE.productionControl.manualEntries && STATE.productionControl.manualEntries[id]) || [];
+
     manual.forEach(me => {
       basePlanQty += (Number(me.qty) || 0);
       if (me.devanning) {
